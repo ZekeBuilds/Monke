@@ -34,14 +34,18 @@ const RECENT = [
   { id: '1', merchant: 'Starbucks', category: 'Coffee', amount: 185, color: S.dotAmber },
   { id: '2', merchant: 'Jollibee', category: 'Food & Dining', amount: 199, color: S.dotRed },
   { id: '3', merchant: 'Grab', category: 'Transport', amount: 145, color: S.dotBlue },
-  { id: '4', merchant: 'SM Supermarket', category: 'Groceries', amount: 1240, color: S.dotGreen },
-  { id: '5', merchant: 'Netflix', category: 'Subscriptions', amount: 549, color: S.dotRed },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const fmt = (n: number) =>
   '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 0 });
+
+function heroAmountColor(budgetUsed: number): string {
+  if (budgetUsed >= 0.9) return '#F87171'; // red
+  if (budgetUsed >= 0.75) return '#FCD34D'; // amber
+  return S.textOnDark; // white — safe
+}
 
 function getGreeting() {
   const h = new Date().getHours();
@@ -54,15 +58,16 @@ function getGreeting() {
 
 function HeroCard() {
   const pct = Math.round(SUMMARY.budgetUsed * 100);
+  const amountColor = heroAmountColor(SUMMARY.budgetUsed);
   return (
     <View style={styles.heroCard}>
       <View style={styles.heroTopRow}>
         <View style={{ flex: 1 }}>
           <Text style={styles.heroLabel}>SAFE TO SPEND</Text>
-          <Text style={styles.heroAmount}>{fmt(SUMMARY.safeToSpend)}</Text>
+          <Text style={[styles.heroAmount, { color: amountColor }]}>{fmt(SUMMARY.safeToSpend)}</Text>
           <View style={styles.heroDaysRow}>
-            <View style={styles.heroDaysDot} />
-            <Text style={styles.heroDays}>{SUMMARY.daysLeft} days left · {SUMMARY.month}</Text>
+            <View style={[styles.heroDaysDot, { backgroundColor: amountColor }]} />
+            <Text style={styles.heroDays}>{SUMMARY.daysLeft} days until payday · {pct}% used</Text>
           </View>
         </View>
         <View style={styles.ringWrap}>
@@ -130,27 +135,6 @@ function InsightCard() {
   );
 }
 
-function QuickNav() {
-  const items = [
-    { label: 'Budgets', route: '/(tabs)/budgets' as const },
-    { label: 'Subs', route: '/(tabs)/subscriptions' as const },
-    { label: 'Insights', route: '/(tabs)/insights' as const },
-  ];
-  return (
-    <View style={styles.quickNavRow}>
-      {items.map(({ label, route }) => (
-        <Pressable
-          key={label}
-          style={({ pressed }) => [styles.quickNavPill, pressed && { opacity: 0.7 }]}
-          onPress={() => route && router.push(route)}
-        >
-          <Text style={styles.quickNavLabel}>{label}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
 function TransactionRow({ item, isLast }: { item: (typeof RECENT)[number]; isLast: boolean }) {
   const initial = item.merchant.charAt(0).toUpperCase();
   return (
@@ -197,12 +181,11 @@ export default function HomeScreen() {
       <HeroCard />
       <SubsCard />
       <InsightCard />
-      <QuickNav />
 
       {/* Recent */}
       <View style={styles.recentHeader}>
         <Text style={styles.recentTitle}>Recent</Text>
-        <Pressable>
+        <Pressable onPress={() => router.push('/(tabs)/accounts')}>
           <Text style={styles.recentSeeAll}>See all →</Text>
         </Pressable>
       </View>
@@ -448,27 +431,6 @@ const styles = StyleSheet.create({
     color: S.textSub,
     fontWeight: '400',
     lineHeight: 18,
-  },
-
-  // Quick nav
-  quickNavRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  quickNavPill: {
-    flex: 1,
-    backgroundColor: S.bgSurface,
-    borderRadius: 999,
-    paddingVertical: 13,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: S.border,
-    ...S.shadowSm,
-  },
-  quickNavLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: S.text,
   },
 
   // Recent

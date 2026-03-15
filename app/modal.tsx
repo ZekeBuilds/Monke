@@ -8,6 +8,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   Modal,
+  ScrollView,
+  Vibration,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,6 +41,16 @@ const MERCHANT_MAP: Record<string, { merchant: string; category: string; color: 
   meralco:   { merchant: 'Meralco',        category: 'Bills',          color: S.dotAmber  },
   maynilad:  { merchant: 'Maynilad',       category: 'Bills',          color: S.dotBlue   },
 };
+
+// ─── Quick Recents ────────────────────────────────────────────────────────────
+
+const RECENTS: { label: string; text: string }[] = [
+  { label: 'Jollibee ₱199',    text: 'jollibee 199'    },
+  { label: 'Grab ₱145',        text: 'grab 145'        },
+  { label: 'Starbucks ₱185',   text: 'starbucks 185'   },
+  { label: 'SM Supermarket ₱1,240', text: 'sm 1240'   },
+  { label: 'Netflix ₱549',     text: 'netflix 549'     },
+];
 
 type ParseResult = { merchant: string; category: string; color: string; amount: number } | null;
 
@@ -79,6 +91,7 @@ export default function ModalScreen() {
 
   const handleLog = useCallback(() => {
     if (!parsed) return;
+    Vibration.vibrate(45);
     handleClose();
   }, [parsed, handleClose]);
 
@@ -113,9 +126,27 @@ export default function ModalScreen() {
             </Pressable>
           </View>
 
+          {/* Quick recents */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.recentsRow}
+            keyboardShouldPersistTaps="always"
+          >
+            {RECENTS.map((r) => (
+              <Pressable
+                key={r.text}
+                style={({ pressed }) => [styles.recentChip, pressed && { opacity: 0.65 }]}
+                onPress={() => setText(r.text)}
+              >
+                <Text style={styles.recentChipText}>{r.label}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+
           <TextInput
             style={styles.input}
-            placeholder="jollibee 199, grab 90..."
+            placeholder="try: jollibee 150, grab 90..."
             placeholderTextColor={S.textMuted}
             value={text}
             onChangeText={setText}
@@ -239,6 +270,24 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: S.textSub,
     fontWeight: '600',
+  },
+  recentsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  recentChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: S.bgPage,
+    borderWidth: 1,
+    borderColor: S.border,
+  },
+  recentChipText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: S.text,
   },
   input: {
     backgroundColor: S.bgPage,
