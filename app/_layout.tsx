@@ -16,7 +16,14 @@ export default function RootLayout() {
           options={{
             presentation: 'transparentModal',
             headerShown: false,
-            animation: 'none', // we drive the animation ourselves inside modal.tsx
+            animation: 'none',
+          }}
+        />
+        <Stack.Screen
+          name="settings"
+          options={{
+            headerShown: false,
+            animation: 'slide_from_right',
           }}
         />
       </Stack>

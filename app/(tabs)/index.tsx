@@ -132,7 +132,7 @@ function InsightCard() {
 
 function QuickNav() {
   const items = [
-    { label: 'Budgets', route: null },
+    { label: 'Budgets', route: '/(tabs)/budgets' as const },
     { label: 'Subs', route: '/(tabs)/subscriptions' as const },
     { label: 'Insights', route: '/(tabs)/insights' as const },
   ];
@@ -189,7 +189,7 @@ export default function HomeScreen() {
             {getGreeting()}, {USER.name}.
           </Text>
         </View>
-        <Pressable style={styles.avatar}>
+        <Pressable style={styles.avatar} onPress={() => router.push('/settings')}>
           <Text style={styles.avatarText}>{USER.initials}</Text>
         </Pressable>
       </View>
