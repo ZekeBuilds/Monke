@@ -25,7 +25,8 @@ merchants, paycheck-based budgeting.
 | Language | TypeScript | Strict mode |
 | Styling | NativeWind v4 (Tailwind for RN) | To be installed |
 | State | Zustand | To be installed |
-| Backend | Supabase | Auth + Postgres + Storage + Edge Functions |
+| Backend | Convex | Real-time DB + Actions (server-side) + File Storage |
+| Auth | Clerk | To be installed — handles auth for Convex |
 | Local storage | react-native-mmkv | To be installed — fast key-value, offline cache |
 | AI (dev) | Google Gemini Flash | Free tier, zero cost during development |
 | AI (prod parsing) | GPT-4o mini | Fast, cheap, structured extraction |
@@ -48,8 +49,8 @@ merchants, paycheck-based budgeting.
 # Core
 npx expo install nativewind tailwindcss zustand react-native-mmkv
 
-# Backend
-npx expo install @supabase/supabase-js @react-native-async-storage/async-storage
+# Backend + Auth
+npm install convex @clerk/clerk-expo
 
 # AI
 npm install @anthropic-ai/sdk openai @google/generative-ai
@@ -140,8 +141,8 @@ Fourplay/
 │   │   ├── tier2-cache.ts        # Global + personal cache lookup
 │   │   └── tier3-ai.ts           # AI fallback (Tier 3 — last resort)
 │   ├── cache/
-│   │   ├── global-cache.ts       # Supabase merchant_cache CRUD
-│   │   ├── personal-cache.ts     # Per-user pattern memory (MMKV + Supabase)
+│   │   ├── global-cache.ts       # Convex merchant_cache queries
+│   │   ├── personal-cache.ts     # Per-user pattern memory (MMKV + Convex)
 │   │   └── fuzzy.ts              # Fuse.js fuzzy matching over cache
 │   ├── merchants/
 │   │   └── seed.ts               # 100+ pre-seeded Filipino merchants dict
@@ -149,16 +150,8 @@ Fourplay/
 │   │   └── queue.ts              # Offline entry queue — save raw, process on reconnect
 │   ├── subscriptions/
 │   │   └── detector.ts           # Auto-detect recurring charges from history
-│   ├── notifications/
-│   │   └── triggers.ts           # Pattern-based notification logic
-│   └── supabase/
-│       ├── client.ts             # Supabase client init
-│       ├── auth.ts               # Auth helpers
-│       ├── transactions.ts       # DB queries for transactions
-│       ├── accounts.ts
-│       ├── budgets.ts
-│       ├── subscriptions.ts
-│       └── goals.ts
+│   └── notifications/
+│       └── triggers.ts           # Pattern-based notification logic
 │
 ├── stores/                       # Zustand global state
 │   ├── user-store.ts             # Auth, profile, plan (free/pro), payday config
@@ -197,11 +190,18 @@ Fourplay/
 ├── scripts/
 │   └── reset-project.js          # Already exists
 │
-├── supabase/                     # Supabase local dev (migrations, edge functions)
-│   ├── migrations/
-│   └── functions/
-│       ├── parse-entry/          # Edge function for server-side AI parsing
-│       └── weekly-recap/         # Edge function to generate Sunday recap
+├── convex/                       # Convex backend — schema, queries, mutations, actions
+│   ├── schema.ts                 # Table definitions (typed, no migrations needed)
+│   ├── transactions.ts           # Queries + mutations for transactions
+│   ├── accounts.ts
+│   ├── budgets.ts
+│   ├── subscriptions.ts
+│   ├── goals.ts
+│   ├── profiles.ts
+│   ├── merchantCache.ts          # Global merchant cache queries
+│   └── actions/
+│       ├── parseEntry.ts         # Server-side AI parsing action (API keys safe here)
+│       └── weeklyRecap.ts        # Weekly recap generation action
 │
 ├── app.json
 ├── package.json
@@ -212,106 +212,94 @@ Fourplay/
 
 ---
 
-## Database Schema (Supabase / Postgres)
+## Database Schema (Convex)
+
+All tables defined in `convex/schema.ts` using Convex's `defineSchema` + `defineTable`. Types are auto-generated and fully typed end-to-end — no migrations, no SQL.
 
 ### `profiles`
-| Column | Type | Notes |
+| Field | Type | Notes |
 |---|---|---|
-| id | uuid | FK → auth.users |
-| display_name | text | |
-| currency | text | Default 'PHP' |
-| payday_day | int | Day of month (e.g., 15, 30) |
-| payday_type | text | 'monthly' \| 'semi-monthly' \| 'custom' |
-| plan | text | 'free' \| 'pro' |
-| partner_id | uuid | FK → profiles (shared log feature) |
-| created_at | timestamptz | |
+| clerkId | string | From Clerk auth (indexed) |
+| displayName | string | |
+| currency | string | Default 'PHP' |
+| paydayDay | number | Day of month (e.g., 15, 30) |
+| paydayType | string | 'monthly' \| 'semi-monthly' \| 'custom' |
+| plan | string | 'free' \| 'pro' |
+| partnerId | Id\<'profiles'\> | Optional — shared log feature |
 
 ### `accounts`
-| Column | Type | Notes |
+| Field | Type | Notes |
 |---|---|---|
-| id | uuid | |
-| user_id | uuid | FK → profiles |
-| name | text | 'GCash', 'BDO', 'Cash', etc. |
-| type | text | 'wallet' \| 'savings' \| 'credit' \| 'cash' |
-| balance | numeric | User-set, decremented on spend |
-| currency | text | Default 'PHP' |
-| is_default | bool | |
-| created_at | timestamptz | |
+| userId | Id\<'profiles'\> | |
+| name | string | 'GCash', 'BDO', 'Cash', etc. |
+| type | string | 'wallet' \| 'savings' \| 'credit' \| 'cash' |
+| balance | number | User-set, decremented on spend |
+| currency | string | Default 'PHP' |
+| isDefault | boolean | |
 
 ### `transactions`
-| Column | Type | Notes |
+| Field | Type | Notes |
 |---|---|---|
-| id | uuid | |
-| user_id | uuid | FK → profiles |
-| raw_text | text | Original user input, never mutated |
-| merchant | text | Parsed merchant name |
-| category | text | Parsed category |
-| amount | numeric | Total amount (qty × unit_price) |
-| quantity | int | Default 1 |
-| account_id | uuid | FK → accounts |
-| date | date | User-specified or today |
-| status | text | 'parsed' \| 'pending' (offline) |
-| parse_tier | int | 1, 2, or 3 — which tier resolved it |
-| notes | text | Optional extra context |
-| created_at | timestamptz | |
+| userId | Id\<'profiles'\> | |
+| rawText | string | Original user input, never mutated |
+| merchant | string | Parsed merchant name |
+| category | string | Parsed category |
+| amount | number | Total amount (qty × unit_price) |
+| quantity | number | Default 1 |
+| accountId | Id\<'accounts'\> | |
+| date | number | Unix timestamp — user-specified or today |
+| status | string | 'parsed' \| 'pending' (offline) |
+| parseTier | number | 1, 2, or 3 — which tier resolved it |
+| notes | string | Optional extra context |
 
 ### `budgets`
-| Column | Type | Notes |
+| Field | Type | Notes |
 |---|---|---|
-| id | uuid | |
-| user_id | uuid | FK → profiles |
-| category | text | Matches transaction.category |
-| limit_amount | numeric | |
-| period_start | date | |
-| period_end | date | |
-| created_at | timestamptz | |
+| userId | Id\<'profiles'\> | |
+| category | string | Matches transaction.category |
+| limitAmount | number | |
+| periodStart | number | Unix timestamp |
+| periodEnd | number | Unix timestamp |
 
 ### `subscriptions`
-| Column | Type | Notes |
+| Field | Type | Notes |
 |---|---|---|
-| id | uuid | |
-| user_id | uuid | FK → profiles |
-| name | text | |
-| amount | numeric | |
-| frequency | text | 'monthly' \| 'weekly' \| 'yearly' |
-| next_due | date | |
-| status | text | 'active' \| 'paused' |
-| auto_detected | bool | True if detected from transaction history |
-| created_at | timestamptz | |
+| userId | Id\<'profiles'\> | |
+| name | string | |
+| amount | number | |
+| frequency | string | 'monthly' \| 'weekly' \| 'yearly' |
+| nextDue | number | Unix timestamp |
+| status | string | 'active' \| 'paused' |
+| autoDetected | boolean | True if detected from transaction history |
 
-### `savings_goals`
-| Column | Type | Notes |
+### `savingsGoals`
+| Field | Type | Notes |
 |---|---|---|
-| id | uuid | |
-| user_id | uuid | FK → profiles |
-| name | text | 'Siargao Trip', etc. |
-| target_amount | numeric | |
-| target_date | date | |
-| current_amount | numeric | Manually updated or computed |
-| created_at | timestamptz | |
+| userId | Id\<'profiles'\> | |
+| name | string | 'Siargao Trip', etc. |
+| targetAmount | number | |
+| targetDate | number | Unix timestamp |
+| currentAmount | number | Manually updated or computed |
 
-### `merchant_cache` (Global)
-| Column | Type | Notes |
+### `merchantCache` (Global)
+| Field | Type | Notes |
 |---|---|---|
-| id | uuid | |
-| raw_input | text | Normalized input string (lowercase, trimmed) |
-| canonical_name | text | 'Jollibee', 'Grab', etc. |
-| category | text | |
-| price_min | numeric | Typical price range low |
-| price_max | numeric | Typical price range high |
-| hit_count | int | Times this was used — grows with usage |
-| created_at | timestamptz | |
+| rawInput | string | Normalized input (lowercase, trimmed) — indexed |
+| canonicalName | string | 'Jollibee', 'Grab', etc. |
+| category | string | |
+| priceMin | number | Typical price range low |
+| priceMax | number | Typical price range high |
+| hitCount | number | Times this was used — grows with usage |
 
-### `personal_cache` (Per-user)
-| Column | Type | Notes |
+### `personalCache` (Per-user)
+| Field | Type | Notes |
 |---|---|---|
-| id | uuid | |
-| user_id | uuid | FK → profiles |
-| raw_input | text | |
-| merchant_cache_id | uuid | FK → merchant_cache |
-| default_account_id | uuid | FK → accounts |
-| hit_count | int | Auto-fill after 3 hits |
-| last_used | timestamptz | |
+| userId | Id\<'profiles'\> | |
+| rawInput | string | |
+| merchantCacheId | Id\<'merchantCache'\> | |
+| defaultAccountId | Id\<'accounts'\> | |
+| hitCount | number | Auto-fill after 3 hits |
+| lastUsed | number | Unix timestamp |
 
 ---
 
@@ -330,7 +318,7 @@ User Input
     │ no match
     ▼
 [Tier 2 — Cache Lookup]
-  Personal cache (MMKV) → Global cache (Supabase)
+  Personal cache (MMKV) → Global cache (Convex)
   Fuzzy match via Fuse.js (handles typos/abbreviations)
   Cost: ₱0 | Speed: <50ms | Coverage: ~20-30%
     │ no match
@@ -445,12 +433,12 @@ All notifications are pattern-based, never schedule-based. Logic lives in
 ### State management
 - Zustand stores for global state
 - Local component state (`useState`) for UI-only state (modal open, input value)
-- React Query / SWR is **not** used — Zustand + Supabase real-time subscriptions instead
+- React Query / SWR is **not** used — Convex's `useQuery` is reactive by default (auto-updates on data change)
 
 ### AI calls
 - Never call AI providers directly from components or stores
 - Always go through `lib/ai/index.ts` (model-agnostic wrapper)
-- All AI calls are server-side via Supabase Edge Functions in production (API keys never in app bundle)
+- All AI calls are server-side via Convex Actions in production (API keys never in app bundle)
 
 ### Styling
 - NativeWind (Tailwind) for all styling
@@ -460,12 +448,12 @@ All notifications are pattern-based, never schedule-based. Logic lives in
 
 ### Offline-first
 - Always optimistic-update the local Zustand store first
-- Sync to Supabase in the background
-- If offline, queue in MMKV and process on reconnect
+- Convex mutations sync in the background automatically
+- If offline, queue in MMKV and flush via Convex mutation on reconnect
 
 ### Security
-- Supabase Row Level Security (RLS) on all tables — users can only access their own data
-- API keys (OpenAI, Anthropic, Gemini) live only in Supabase Edge Function environment variables
+- All Convex queries and mutations check `ctx.auth` (Clerk identity) — users can only access their own data
+- API keys (OpenAI, Anthropic, Gemini) live only in Convex Action environment variables
 - RevenueCat handles all billing — never store payment info locally
 
 ---
@@ -496,17 +484,18 @@ npm run lint
 Create `.env.local` (never commit):
 
 ```env
-EXPO_PUBLIC_SUPABASE_URL=
-EXPO_PUBLIC_SUPABASE_ANON_KEY=
+EXPO_PUBLIC_CONVEX_URL=
+EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=
 EXPO_PUBLIC_REVENUECAT_IOS_KEY=
 EXPO_PUBLIC_REVENUECAT_ANDROID_KEY=
 ```
 
-Server-side only (Supabase Edge Function env vars — never in app):
+Server-side only (Convex Action env vars — set via `npx convex env set`, never in app):
 ```
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
 GEMINI_API_KEY=
+CLERK_SECRET_KEY=
 ```
 
 ---
