@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,254 +7,367 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
+  Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 
-// ─── Constants ────────────────────────────────────────────────────────────────
+const { width } = Dimensions.get('window');
 
-const PAYDAY_OPTIONS = [1, 5, 7, 10, 15, 20, 25, 30];
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-const STEPS = ['welcome', 'payday', 'budget'] as const;
-type Step = (typeof STEPS)[number];
+type BudgetPeriod = 'Daily' | 'Weekly' | 'Monthly';
 
-// ─── Step: Welcome ────────────────────────────────────────────────────────────
+// ─── Progress Dots ────────────────────────────────────────────────────────────
 
-function WelcomeStep({ onNext }: { onNext: () => void }) {
+function ProgressDots({ total, current }: { total: number; current: number }) {
   return (
-    <View style={styles.stepWrap}>
-      <View style={styles.logoWrap}>
-        <View style={styles.logoCircle}>
-          <Text style={styles.logoText}>S</Text>
-        </View>
-      </View>
-
-      <View style={styles.stepText}>
-        <Text style={styles.stepTitle}>Meet Spent</Text>
-        <Text style={styles.stepSub}>
-          The expense tracker that actually fits how Filipinos spend — GCash, Jollibee, payday budgets, and all.
-        </Text>
-      </View>
-
-      <View style={styles.featureList}>
-        {[
-          { icon: '⚡', text: 'Log expenses in seconds by typing naturally' },
-          { icon: '📊', text: 'Track budgets per category automatically' },
-          { icon: '🔁', text: 'Never miss a subscription renewal' },
-          { icon: '✨', text: 'AI-powered insights every week' },
-        ].map(f => (
-          <View key={f.text} style={styles.featureRow}>
-            <Text style={styles.featureIcon}>{f.icon}</Text>
-            <Text style={styles.featureText}>{f.text}</Text>
-          </View>
-        ))}
-      </View>
-
-      <Pressable style={styles.cta} onPress={onNext}>
-        <Text style={styles.ctaText}>Get started</Text>
-      </Pressable>
+    <View style={pd.row}>
+      {Array.from({ length: total }).map((_, i) => (
+        <View
+          key={i}
+          style={[
+            pd.dot,
+            i === current && pd.dotActive,
+            i < current  && pd.dotDone,
+          ]}
+        />
+      ))}
     </View>
   );
 }
 
-// ─── Step: Payday ─────────────────────────────────────────────────────────────
+const pd = StyleSheet.create({
+  row:       { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  dot:       { width: 6, height: 6, borderRadius: 3, backgroundColor: S.border },
+  dotActive: { width: 22, borderRadius: 3, backgroundColor: S.orange },
+  dotDone:   { backgroundColor: S.orangeSoft },
+});
 
-function PaydayStep({ onNext }: { onNext: (day: number) => void }) {
-  const [selected, setSelected] = useState<number | null>(null);
+// ─── Step 1: Name ─────────────────────────────────────────────────────────────
 
-  return (
-    <View style={styles.stepWrap}>
-      <View style={styles.stepText}>
-        <Text style={styles.stepEyebrow}>STEP 1 OF 2</Text>
-        <Text style={styles.stepTitle}>When's payday?</Text>
-        <Text style={styles.stepSub}>
-          Spent resets your budget on payday so your "safe to spend" number is always accurate.
-        </Text>
-      </View>
-
-      <View style={styles.paydayGrid}>
-        {PAYDAY_OPTIONS.map(day => (
-          <Pressable
-            key={day}
-            onPress={() => setSelected(day)}
-            style={[styles.paydayPill, selected === day && styles.paydayPillActive]}
-          >
-            <Text style={[styles.paydayNum, selected === day && styles.paydayNumActive]}>
-              {day}
-            </Text>
-            <Text style={[styles.paydaySuffix, selected === day && styles.paydaySuffixActive]}>
-              {day === 1 ? 'st' : day === 2 ? 'nd' : day === 3 ? 'rd' : 'th'}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <View style={styles.paydayNote}>
-        <Text style={styles.paydayNoteText}>
-          Semi-monthly (e.g. 15th & 30th)? Pick your first payday — you can configure both later.
-        </Text>
-      </View>
-
-      <Pressable
-        style={[styles.cta, !selected && styles.ctaDisabled]}
-        onPress={() => selected && onNext(selected)}
-        disabled={!selected}
-      >
-        <Text style={[styles.ctaText, !selected && styles.ctaTextDisabled]}>Continue</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-// ─── Step: Budget ─────────────────────────────────────────────────────────────
-
-function BudgetStep({ payday, onFinish }: { payday: number; onFinish: (budget: number) => void }) {
-  const [amount, setAmount] = useState('');
-  const parsed = parseFloat(amount);
-  const canFinish = !isNaN(parsed) && parsed > 0;
-
-  const SUGGESTIONS = [10000, 15000, 20000, 30000];
+function NameStep({ onNext }: { onNext: (name: string) => void }) {
+  const [name, setName] = useState('');
+  const canContinue = name.trim().length > 0;
 
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{ flex: 1 }}
     >
-      <View style={styles.stepWrap}>
-        <View style={styles.stepText}>
-          <Text style={styles.stepEyebrow}>STEP 2 OF 2</Text>
-          <Text style={styles.stepTitle}>Monthly budget</Text>
-          <Text style={styles.stepSub}>
-            How much do you want to spend each month? Don't overthink it — you can change this anytime.
-          </Text>
+      <View style={s.stepWrap}>
+        {/* Logo mark */}
+        <View style={s.logoWrap}>
+          <View style={s.logoBox}>
+            <Text style={s.logoLetter}>S</Text>
+          </View>
+          <Text style={s.logoWordmark}>spent</Text>
         </View>
 
-        {/* Big amount input */}
-        <View style={styles.amountCard}>
-          <Text style={styles.amountCardLabel}>MY MONTHLY BUDGET</Text>
-          <View style={styles.amountRow}>
-            <Text style={styles.amountPrefix}>₱</Text>
-            <TextInput
-              style={styles.amountInput}
-              placeholder="0"
-              placeholderTextColor={S.textOnDarkSub}
-              value={amount}
-              onChangeText={t => setAmount(t.replace(/[^0-9.]/g, ''))}
-              keyboardType="decimal-pad"
-              autoFocus
-            />
-          </View>
-          {canFinish && (
-            <Text style={styles.amountHint}>
-              That's ₱{Math.round(parsed / 30).toLocaleString('en-PH')} per day
-            </Text>
+        {/* Heading */}
+        <View style={s.headingWrap}>
+          <Text style={s.heading}>What's your{'\n'}name?</Text>
+          <Text style={s.subheading}>We'll make the app feel like it's yours.</Text>
+        </View>
+
+        {/* Input */}
+        <View style={s.nameInputWrap}>
+          <TextInput
+            style={s.nameInput}
+            placeholder="Your first name"
+            placeholderTextColor={S.textMuted}
+            value={name}
+            onChangeText={setName}
+            autoFocus
+            autoCapitalize="words"
+            returnKeyType="done"
+            onSubmitEditing={() => canContinue && onNext(name.trim())}
+          />
+          {canContinue && (
+            <View style={s.nameCheck}>
+              <Text style={s.nameCheckText}>✓</Text>
+            </View>
           )}
         </View>
 
-        {/* Quick suggestions */}
-        <View style={styles.suggestRow}>
-          {SUGGESTIONS.map(s => (
-            <Pressable
-              key={s}
-              onPress={() => setAmount(String(s))}
-              style={[styles.suggestPill, amount === String(s) && styles.suggestPillActive]}
-            >
-              <Text style={[styles.suggestText, amount === String(s) && styles.suggestTextActive]}>
-                ₱{(s / 1000).toFixed(0)}k
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>YOUR SETUP</Text>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryKey}>Payday</Text>
-            <Text style={styles.summaryVal}>
-              {payday}{payday === 1 ? 'st' : payday === 2 ? 'nd' : payday === 3 ? 'rd' : 'th'} of every month
-            </Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryKey}>Monthly budget</Text>
-            <Text style={styles.summaryVal}>
-              {canFinish ? `₱${parsed.toLocaleString('en-PH')}` : '—'}
-            </Text>
-          </View>
-        </View>
+        <View style={{ flex: 1 }} />
 
         <Pressable
-          style={[styles.cta, !canFinish && styles.ctaDisabled]}
-          onPress={() => canFinish && onFinish(parsed)}
-          disabled={!canFinish}
+          style={[s.cta, !canContinue && s.ctaDisabled]}
+          onPress={() => canContinue && onNext(name.trim())}
+          disabled={!canContinue}
         >
-          <Text style={[styles.ctaText, !canFinish && styles.ctaTextDisabled]}>Start tracking →</Text>
+          <Text style={[s.ctaText, !canContinue && s.ctaTextDisabled]}>
+            Continue
+          </Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>
   );
 }
 
+// ─── Step 2: Budget ───────────────────────────────────────────────────────────
+
+const PERIOD_CONFIG: Record<BudgetPeriod, { desc: string; placeholder: string; hint: (v: number) => string }> = {
+  Daily:   { desc: 'Great for strict day-to-day control',   placeholder: '500',   hint: v => `₱${(v * 30).toLocaleString('en-PH')} per month` },
+  Weekly:  { desc: 'Popular for paycheck-based spending',   placeholder: '2,500', hint: v => `₱${(v * 4).toLocaleString('en-PH')} per month` },
+  Monthly: { desc: 'Set it once, track all month long',     placeholder: '15,000', hint: v => `₱${Math.round(v / 7).toLocaleString('en-PH')} per day` },
+};
+
+function BudgetStep({ name, onNext }: { name: string; onNext: (period: BudgetPeriod, amount: number) => void }) {
+  const [period, setPeriod] = useState<BudgetPeriod | null>(null);
+  const [amount, setAmount] = useState('');
+  const parsed    = parseFloat(amount.replace(/,/g, ''));
+  const canContinue = period !== null && !isNaN(parsed) && parsed > 0;
+  const config    = period ? PERIOD_CONFIG[period] : null;
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={{ flex: 1 }}
+    >
+      <View style={s.stepWrap}>
+        <View style={s.headingWrap}>
+          <Text style={s.eyebrow}>STEP 1 OF 3</Text>
+          <Text style={s.heading}>How does{'\n'}{name} budget?</Text>
+          <Text style={s.subheading}>Pick what fits your lifestyle. You can change this anytime.</Text>
+        </View>
+
+        {/* Period selector */}
+        <View style={s.periodRow}>
+          {(['Daily', 'Weekly', 'Monthly'] as BudgetPeriod[]).map(p => (
+            <Pressable
+              key={p}
+              onPress={() => { setPeriod(p); setAmount(''); }}
+              style={[s.periodCard, period === p && s.periodCardActive]}
+            >
+              <Text style={[s.periodLabel, period === p && s.periodLabelActive]}>{p}</Text>
+              <Text style={[s.periodDesc, period === p && s.periodDescActive]}>
+                {PERIOD_CONFIG[p].desc}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Amount input — appears after picking period */}
+        {period && (
+          <View style={s.amountCard}>
+            <Text style={s.amountCardEyebrow}>{period.toUpperCase()} LIMIT</Text>
+            <View style={s.amountRow}>
+              <Text style={s.amountSign}>₱</Text>
+              <TextInput
+                style={s.amountBigInput}
+                placeholder={config!.placeholder}
+                placeholderTextColor={S.textOnDarkSub}
+                value={amount}
+                onChangeText={t => setAmount(t.replace(/[^0-9.]/g, ''))}
+                keyboardType="decimal-pad"
+                autoFocus
+              />
+            </View>
+            {canContinue && (
+              <Text style={s.amountHint}>{config!.hint(parsed)}</Text>
+            )}
+          </View>
+        )}
+
+        <View style={{ flex: 1 }} />
+
+        <Pressable
+          style={[s.cta, !canContinue && s.ctaDisabled]}
+          onPress={() => canContinue && onNext(period!, parsed)}
+          disabled={!canContinue}
+        >
+          <Text style={[s.ctaText, !canContinue && s.ctaTextDisabled]}>Continue</Text>
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+// ─── Step 3: Notifications ────────────────────────────────────────────────────
+
+const NOTIF_FEATURES = [
+  'Budget warnings before you overspend',
+  'Subscription renewals a day early',
+  'Weekly spending recap every Sunday',
+  'Payday reminder to reset your budget',
+];
+
+function NotifStep({ onNext }: { onNext: (enabled: boolean) => void }) {
+  return (
+    <View style={s.stepWrap}>
+      {/* Icon */}
+      <View style={s.iconCircleWrap}>
+        <View style={s.iconCircle}>
+          <Text style={s.iconEmoji}>🔔</Text>
+        </View>
+      </View>
+
+      <View style={s.headingWrap}>
+        <Text style={s.eyebrow}>STEP 2 OF 3</Text>
+        <Text style={s.heading}>Stay on{'\n'}track</Text>
+        <Text style={s.subheading}>
+          Spent sends smart nudges — not spam. Here's what you'd get:
+        </Text>
+      </View>
+
+      <View style={s.featureList}>
+        {NOTIF_FEATURES.map(f => (
+          <View key={f} style={s.featureRow}>
+            <View style={s.featureDot} />
+            <Text style={s.featureText}>{f}</Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={{ flex: 1 }} />
+
+      <View style={s.twoButtons}>
+        <Pressable style={s.cta} onPress={() => onNext(true)}>
+          <Text style={s.ctaText}>Enable notifications</Text>
+        </Pressable>
+        <Pressable style={s.ctaOutline} onPress={() => onNext(false)}>
+          <Text style={s.ctaOutlineText}>Maybe later</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+// ─── Step 4: Pro Upsell ───────────────────────────────────────────────────────
+
+const FREE_FEATURES  = ['Expense logging', '30-day history', '1 account', 'Basic monthly summary'];
+const PRO_FEATURES   = ['Unlimited history', 'Multiple accounts', 'AI weekly insights', 'Subscriptions tracker', 'Per-category budgets', 'Receipt scanning', 'Spending personality'];
+
+function ProStep({ onFinish }: { onFinish: (pro: boolean) => void }) {
+  return (
+    <View style={s.stepWrap}>
+      <View style={s.headingWrap}>
+        <Text style={s.eyebrow}>STEP 3 OF 3</Text>
+        <Text style={s.heading}>Unlock the{'\n'}full Spent</Text>
+        <Text style={s.subheading}>
+          Start free, upgrade anytime. No pressure.
+        </Text>
+      </View>
+
+      {/* Comparison cards */}
+      <View style={s.planRow}>
+        {/* Free */}
+        <View style={s.planCard}>
+          <Text style={s.planName}>Free</Text>
+          <Text style={s.planPrice}>₱0</Text>
+          <View style={s.planDivider} />
+          {FREE_FEATURES.map(f => (
+            <View key={f} style={s.planFeatureRow}>
+              <Text style={s.planFeatureCheck}>✓</Text>
+              <Text style={s.planFeatureText}>{f}</Text>
+            </View>
+          ))}
+        </View>
+
+        {/* Pro */}
+        <View style={[s.planCard, s.planCardPro]}>
+          <View style={s.proBadge}>
+            <Text style={s.proBadgeText}>POPULAR</Text>
+          </View>
+          <Text style={[s.planName, s.planNamePro]}>Pro</Text>
+          <View style={s.proPriceRow}>
+            <Text style={s.planPrice}>₱149</Text>
+            <Text style={s.planPricePer}>/mo</Text>
+          </View>
+          <View style={[s.planDivider, { backgroundColor: 'rgba(255,255,255,0.15)' }]} />
+          {PRO_FEATURES.map(f => (
+            <View key={f} style={s.planFeatureRow}>
+              <Text style={[s.planFeatureCheck, { color: S.orangeBright }]}>✓</Text>
+              <Text style={[s.planFeatureText, { color: S.textOnDark }]}>{f}</Text>
+            </View>
+          ))}
+          <Text style={s.proAlt}>or ₱999/yr · ₱2,499 lifetime</Text>
+        </View>
+      </View>
+
+      <View style={s.twoButtons}>
+        <Pressable style={s.cta} onPress={() => onFinish(true)}>
+          <Text style={s.ctaText}>Go Pro — ₱149/mo</Text>
+        </Pressable>
+        <Pressable style={s.ctaOutline} onPress={() => onFinish(false)}>
+          <Text style={s.ctaOutlineText}>Start with Free</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
+
+const TOTAL_STEPS = 4;
 
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
-  const [stepIdx, setStepIdx] = useState(0);
-  const [payday, setPayday]   = useState(15);
+  const [step,   setStep]   = useState(0);
+  const [name,   setName]   = useState('');
+  const [period, setPeriod] = useState<BudgetPeriod>('Monthly');
+  const [budget, setBudget] = useState(15000);
 
-  const step = STEPS[stepIdx];
-  const isFirst = stepIdx === 0;
-
-  const goNext = () => setStepIdx(i => Math.min(i + 1, STEPS.length - 1));
-  const goBack = () => setStepIdx(i => Math.max(i - 1, 0));
+  const goNext = () => setStep(i => i + 1);
+  const goBack = () => setStep(i => Math.max(i - 1, 0));
 
   const handleFinish = () => {
-    // TODO: save payday + budget to store / Supabase
+    // TODO: persist name, period, budget, notif preference
     router.replace('/(tabs)');
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[s.root, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 24) }]}>
       {/* Top bar */}
-      <View style={styles.topBar}>
-        {!isFirst ? (
-          <Pressable onPress={goBack} hitSlop={12} style={styles.backBtn}>
-            <Text style={styles.backBtnText}>‹ Back</Text>
+      <View style={s.topBar}>
+        {step > 0 ? (
+          <Pressable onPress={goBack} hitSlop={12}>
+            <Text style={s.backText}>‹ Back</Text>
           </Pressable>
         ) : (
-          <View style={styles.backBtn} />
+          <View style={{ width: 48 }} />
         )}
 
-        {/* Progress dots */}
-        <View style={styles.dots}>
-          {STEPS.map((_, i) => (
-            <View
-              key={i}
-              style={[styles.dot, i === stepIdx && styles.dotActive, i < stepIdx && styles.dotDone]}
-            />
-          ))}
-        </View>
+        <ProgressDots total={TOTAL_STEPS} current={step} />
 
-        <View style={styles.backBtn} />
+        {/* Skip (steps 1-2 only) */}
+        {step > 0 && step < 3 ? (
+          <Pressable onPress={goNext} hitSlop={12}>
+            <Text style={s.skipText}>Skip</Text>
+          </Pressable>
+        ) : (
+          <View style={{ width: 48 }} />
+        )}
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {step === 'welcome' && <WelcomeStep onNext={goNext} />}
-        {step === 'payday'  && <PaydayStep  onNext={d => { setPayday(d); goNext(); }} />}
-        {step === 'budget'  && <BudgetStep  payday={payday} onFinish={handleFinish} />}
-      </ScrollView>
+      {/* Step content */}
+      <View style={s.content}>
+        {step === 0 && (
+          <NameStep onNext={n => { setName(n); goNext(); }} />
+        )}
+        {step === 1 && (
+          <BudgetStep
+            name={name}
+            onNext={(p, a) => { setPeriod(p); setBudget(a); goNext(); }}
+          />
+        )}
+        {step === 2 && (
+          <NotifStep onNext={() => goNext()} />
+        )}
+        {step === 3 && (
+          <ProStep onFinish={handleFinish} />
+        )}
+      </View>
     </View>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: S.bgPage,
@@ -263,178 +376,164 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 4,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
   },
-  backBtn: {
-    width: 60,
-  },
-  backBtnText: {
-    fontSize: 15,
+  backText: {
+    fontSize: 16,
     color: S.textSub,
     fontWeight: '500',
+    width: 48,
   },
-  dots: {
-    flexDirection: 'row',
-    gap: 6,
-    alignItems: 'center',
+  skipText: {
+    fontSize: 14,
+    color: S.textMuted,
+    fontWeight: '500',
+    width: 48,
+    textAlign: 'right',
   },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: S.border,
-  },
-  dotActive: {
-    width: 20,
-    backgroundColor: S.orange,
-    borderRadius: 3,
-  },
-  dotDone: {
-    backgroundColor: S.orangeSoft,
-  },
-  scroll: {
-    flexGrow: 1,
+  content: {
+    flex: 1,
     paddingHorizontal: 24,
-    paddingTop: 8,
-    paddingBottom: 24,
   },
 
   // Step wrapper
   stepWrap: {
     flex: 1,
-    gap: 24,
-    paddingTop: 16,
+    paddingTop: 8,
+    paddingBottom: 8,
+    gap: 20,
   },
 
-  // Logo (welcome)
+  // Logo (step 1)
   logoWrap: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: 16,
+    gap: 10,
   },
-  logoCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 24,
+  logoBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: S.bgDark,
     alignItems: 'center',
     justifyContent: 'center',
-    ...S.shadowMd,
   },
-  logoText: {
-    fontSize: 38,
+  logoLetter: {
+    fontSize: 22,
     fontWeight: '800',
     color: S.textOnDark,
-    letterSpacing: -1,
+    letterSpacing: -0.5,
+  },
+  logoWordmark: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: S.text,
+    letterSpacing: -0.8,
   },
 
-  // Step text block
-  stepEyebrow: {
+  // Headings
+  eyebrow: {
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 2,
     color: S.orange,
     textTransform: 'uppercase',
-    marginBottom: -12,
   },
-  stepTitle: {
-    fontSize: 32,
+  headingWrap: {
+    gap: 8,
+  },
+  heading: {
+    fontSize: 38,
     fontWeight: '800',
     color: S.text,
-    letterSpacing: -0.8,
-    lineHeight: 38,
+    letterSpacing: -1,
+    lineHeight: 44,
   },
-  stepSub: {
+  subheading: {
     fontSize: 15,
     color: S.textSub,
     lineHeight: 23,
     fontWeight: '400',
   },
-  stepText: {
-    gap: 8,
-  },
 
-  // Feature list (welcome)
-  featureList: {
-    gap: 14,
-  },
-  featureRow: {
+  // Name input
+  nameInputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-  },
-  featureIcon: {
-    fontSize: 22,
-    width: 32,
-    textAlign: 'center',
-  },
-  featureText: {
-    flex: 1,
-    fontSize: 15,
-    color: S.text,
-    fontWeight: '500',
-    lineHeight: 22,
-  },
-
-  // Payday grid
-  paydayGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  paydayPill: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 14,
+    backgroundColor: S.bgSurface,
+    borderRadius: 18,
     borderWidth: 1.5,
     borderColor: S.border,
-    backgroundColor: S.bgSurface,
-    gap: 1,
+    paddingHorizontal: 20,
+    paddingVertical: 18,
   },
-  paydayPillActive: {
-    backgroundColor: S.orange,
-    borderColor: S.orange,
-  },
-  paydayNum: {
-    fontSize: 18,
+  nameInput: {
+    flex: 1,
+    fontSize: 26,
     fontWeight: '700',
     color: S.text,
+    letterSpacing: -0.5,
+    padding: 0,
   },
-  paydayNumActive: {
-    color: '#FFFFFF',
-  },
-  paydaySuffix: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: S.textMuted,
-  },
-  paydaySuffixActive: {
-    color: 'rgba(255,255,255,0.75)',
-  },
-  paydayNote: {
-    backgroundColor: S.bgSurface,
+  nameCheck: {
+    width: 28,
+    height: 28,
     borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: S.border,
+    backgroundColor: S.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  paydayNoteText: {
+  nameCheckText: {
+    color: '#FFFFFF',
     fontSize: 13,
-    color: S.textSub,
-    lineHeight: 20,
+    fontWeight: '700',
   },
 
-  // Budget step
+  // Period selector
+  periodRow: {
+    gap: 10,
+  },
+  periodCard: {
+    backgroundColor: S.bgSurface,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: S.border,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    gap: 4,
+  },
+  periodCardActive: {
+    borderColor: S.orange,
+    backgroundColor: S.orangeSoft,
+  },
+  periodLabel: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: S.text,
+    letterSpacing: -0.2,
+  },
+  periodLabelActive: {
+    color: S.orange,
+  },
+  periodDesc: {
+    fontSize: 13,
+    color: S.textMuted,
+    fontWeight: '400',
+  },
+  periodDescActive: {
+    color: S.orange,
+    opacity: 0.75,
+  },
+
+  // Amount card
   amountCard: {
     backgroundColor: S.bgDark,
     borderRadius: S.radiusXl,
-    padding: 24,
+    padding: 22,
     gap: 8,
   },
-  amountCardLabel: {
+  amountCardEyebrow: {
     fontSize: 9,
     fontWeight: '700',
     letterSpacing: 2,
@@ -446,17 +545,18 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
     gap: 4,
   },
-  amountPrefix: {
-    fontSize: 32,
+  amountSign: {
+    fontSize: 28,
     fontWeight: '700',
     color: S.textOnDarkSub,
+    lineHeight: 52,
   },
-  amountInput: {
+  amountBigInput: {
     flex: 1,
-    fontSize: 44,
+    fontSize: 48,
     fontWeight: '800',
     color: S.textOnDark,
-    letterSpacing: -1.5,
+    letterSpacing: -2,
     padding: 0,
   },
   amountHint: {
@@ -464,64 +564,139 @@ const styles = StyleSheet.create({
     color: S.textOnDarkSub,
     fontWeight: '400',
   },
-  suggestRow: {
-    flexDirection: 'row',
-    gap: 10,
+
+  // Notification step
+  iconCircleWrap: {
+    alignItems: 'flex-start',
+    marginTop: 8,
   },
-  suggestPill: {
-    flex: 1,
-    paddingVertical: 11,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: S.border,
-    backgroundColor: S.bgSurface,
-    alignItems: 'center',
-  },
-  suggestPillActive: {
+  iconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
     backgroundColor: S.orangeSoft,
-    borderColor: S.orange,
-  },
-  suggestText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: S.textSub,
-  },
-  suggestTextActive: {
-    color: S.orange,
-  },
-  summaryCard: {
-    backgroundColor: S.bgSurface,
-    borderRadius: 16,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: S.border,
-    gap: 10,
-  },
-  summaryLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    color: S.textMuted,
-    textTransform: 'uppercase',
-    marginBottom: 2,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  summaryKey: {
-    fontSize: 14,
-    color: S.textSub,
-    fontWeight: '400',
+  iconEmoji: {
+    fontSize: 30,
   },
-  summaryVal: {
-    fontSize: 14,
-    fontWeight: '600',
+  featureList: {
+    gap: 14,
+  },
+  featureRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+  },
+  featureDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: S.orange,
+    marginTop: 7,
+    flexShrink: 0,
+  },
+  featureText: {
+    flex: 1,
+    fontSize: 15,
     color: S.text,
+    fontWeight: '500',
+    lineHeight: 22,
   },
 
-  // CTA
+  // Pro step
+  planRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  planCard: {
+    flex: 1,
+    backgroundColor: S.bgSurface,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: S.border,
+    padding: 16,
+    gap: 8,
+  },
+  planCardPro: {
+    backgroundColor: S.bgDark,
+    borderColor: S.bgDark,
+  },
+  proBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: S.orange,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginBottom: -2,
+  },
+  proBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 1,
+  },
+  planName: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: S.text,
+    letterSpacing: -0.3,
+  },
+  planNamePro: {
+    color: S.textOnDark,
+  },
+  planPrice: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: S.text,
+    letterSpacing: -0.8,
+  },
+  proPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 2,
+  },
+  planPricePer: {
+    fontSize: 13,
+    color: S.textOnDarkSub,
+    fontWeight: '500',
+  },
+  planDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: S.border,
+  },
+  planFeatureRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+  },
+  planFeatureCheck: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: S.orange,
+    marginTop: 1,
+    width: 14,
+  },
+  planFeatureText: {
+    flex: 1,
+    fontSize: 12,
+    color: S.textSub,
+    fontWeight: '400',
+    lineHeight: 18,
+  },
+  proAlt: {
+    fontSize: 10,
+    color: S.textOnDarkSub,
+    fontWeight: '400',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+
+  // CTAs
+  twoButtons: {
+    gap: 10,
+  },
   cta: {
     backgroundColor: S.orange,
     borderRadius: 999,
@@ -535,9 +710,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: '#FFFFFF',
-    letterSpacing: 0.2,
+    letterSpacing: 0.1,
   },
   ctaTextDisabled: {
     color: S.textMuted,
+  },
+  ctaOutline: {
+    borderRadius: 999,
+    paddingVertical: 17,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: S.border,
+  },
+  ctaOutlineText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: S.textSub,
   },
 });
