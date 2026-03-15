@@ -529,6 +529,9 @@ export default function SubscriptionsScreen() {
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Subscriptions</Text>
+        <Pressable style={styles.addBtn} onPress={() => setAddVisible(true)}>
+          <Text style={styles.addBtnText}>+ Add</Text>
+        </Pressable>
       </View>
 
       <ScrollView
@@ -540,9 +543,6 @@ export default function SubscriptionsScreen() {
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>All subscriptions</Text>
-          <Pressable style={styles.addBtn} onPress={() => setAddVisible(true)}>
-            <Text style={styles.addBtnText}>+ Add</Text>
-          </Pressable>
         </View>
 
         <View style={styles.subList}>
@@ -903,6 +903,9 @@ const styles = StyleSheet.create({
     backgroundColor: S.bgPage,
   },
   header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingTop: 16,
     paddingBottom: 12,
