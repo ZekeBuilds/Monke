@@ -23,10 +23,10 @@ const WRAPPER_EXTRA = FAB_SIZE / 2 + FAB_TOP; // = 34
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const TAB_ICON: Record<string, { active: IoniconName; inactive: IoniconName }> = {
-  index:         { active: 'home',       inactive: 'home-outline'       },
-  accounts:      { active: 'wallet',     inactive: 'wallet-outline'     },
-  budgets:       { active: 'pie-chart',  inactive: 'pie-chart-outline'  },
-  subscriptions: { active: 'repeat',     inactive: 'repeat-outline'     },
+  index:         { active: 'home',        inactive: 'home-outline'        },
+  accounts:      { active: 'wallet',      inactive: 'wallet-outline'      },
+  subscriptions: { active: 'repeat',      inactive: 'repeat-outline'      },
+  insights:      { active: 'bar-chart',   inactive: 'bar-chart-outline'   },
 };
 
 export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
