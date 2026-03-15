@@ -7,6 +7,7 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  Modal,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -67,18 +68,29 @@ function parseEntry(text: string): ParseResult {
 
 export default function ModalScreen() {
   const insets = useSafeAreaInsets();
+  const [visible, setVisible] = useState(true);
   const [text, setText] = useState('');
   const parsed = parseEntry(text);
 
+  const handleClose = useCallback(() => {
+    setVisible(false);
+    setTimeout(() => router.back(), 320);
+  }, []);
+
   const handleLog = useCallback(() => {
     if (!parsed) return;
-    router.back();
-  }, [parsed]);
+    handleClose();
+  }, [parsed, handleClose]);
 
   return (
     <View style={styles.root}>
-      <Pressable style={styles.backdrop} onPress={() => router.back()} />
-
+      <Modal
+        visible={visible}
+        transparent
+        animationType="slide"
+        onRequestClose={handleClose}
+      >
+      <View style={styles.modalRoot}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.kvWrap}
@@ -93,7 +105,7 @@ export default function ModalScreen() {
               <Text style={styles.subtitle}>Type naturally. AI parses the rest.</Text>
             </View>
             <Pressable
-              onPress={() => router.back()}
+              onPress={handleClose}
               style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.55 }]}
               hitSlop={14}
             >
@@ -152,6 +164,8 @@ export default function ModalScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      </View>
+      </Modal>
     </View>
   );
 }
@@ -161,11 +175,10 @@ export default function ModalScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    justifyContent: 'flex-end',
   },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.52)',
+  modalRoot: {
+    flex: 1,
+    justifyContent: 'flex-end',
   },
   kvWrap: {
     ...StyleSheet.absoluteFillObject,
