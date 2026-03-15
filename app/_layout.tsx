@@ -16,7 +16,7 @@ export default function RootLayout() {
           options={{
             presentation: 'transparentModal',
             headerShown: false,
-            animation: 'slide_from_bottom',
+            animation: 'none', // we drive the animation ourselves inside modal.tsx
           }}
         />
       </Stack>

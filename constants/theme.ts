@@ -6,8 +6,8 @@ export const S = {
   // Backgrounds
   bgPage: '#F4F3F0',       // warm off-white — the canvas
   bgSurface: '#FFFFFF',    // card surface
-  bgDark: '#111110',       // near-black hero cards
-  bgDarkCard: '#1A1A18',   // slightly lighter dark for nested cards
+  bgDark: '#EA580C',       // orange-600 — hero card backgrounds
+  bgDarkCard: '#C2410C',   // orange-700 — nested cards within hero
   bgInsight: '#FFFAED',    // warm cream for AI insight cards
   bgInsightBorder: '#F5E9C8',
 
@@ -15,11 +15,19 @@ export const S = {
   text: '#111110',
   textSub: '#8A8785',
   textMuted: '#C4C0BA',
-  textOnDark: '#F4F3F0',
-  textOnDarkSub: '#706E6A',
-  textOnDarkMuted: '#484644',
+  textOnDark: '#FFFFFF',              // white — on orange cards
+  textOnDarkSub: 'rgba(255,255,255,0.65)',  // soft white
+  textOnDarkMuted: 'rgba(255,255,255,0.38)', // faint white
 
-  // Accent — Green (budget / positive)
+  // Brand — Orange (primary accent)
+  orange: '#F97316',
+  orangeBright: '#FB923C',  // on dark backgrounds
+  orangeSoft: '#FFF7ED',    // light tint background
+  orangeBorder: '#FED7AA',  // orange-200
+  orangeDark: '#EA580C',    // deeper/pressed state
+  orangeDim: '#9A3412',     // orange-800 — nested highlight inside orange cards
+
+  // Accent — Green (budget / financial health)
   green: '#16A34A',
   greenBright: '#4ADE80',   // on dark backgrounds
   greenSoft: '#DCFCE7',
@@ -45,9 +53,9 @@ export const S = {
 
   // UI Chrome
   border: '#E8E7E4',
-  borderDark: '#2A2A28',
+  borderDark: 'rgba(0,0,0,0.18)',  // dividers on orange hero cards
   tabBar: '#FFFFFF',
-  tabBarActive: '#111110',
+  tabBarActive: '#F97316',   // orange brand primary
   tabBarInactive: '#B0ADA8',
 
   // Spacing

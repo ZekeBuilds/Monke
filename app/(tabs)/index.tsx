@@ -13,7 +13,7 @@ import { ProgressRing } from '@/components/ui/progress-ring';
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 
-const USER = { name: 'Marco', initials: 'M' };
+const USER = { name: 'Josh', initials: 'J' };
 
 const SUMMARY = {
   safeToSpend: 12752,
@@ -70,8 +70,8 @@ function HeroCard() {
             progress={SUMMARY.budgetUsed}
             size={72}
             strokeWidth={5}
-            trackColor={S.bgDarkCard}
-            activeColor={S.greenBright}
+            trackColor="rgba(0,0,0,0.2)"
+            activeColor={S.orangeBright}
           />
           <Text style={styles.ringPct}>{pct}%</Text>
         </View>
@@ -83,7 +83,7 @@ function HeroCard() {
           <Text style={styles.heroSubAmount}>{fmt(SUMMARY.spent)}</Text>
         </View>
         <View style={[styles.heroSubCard, styles.heroSubCardGreen]}>
-          <Text style={[styles.heroSubLabel, { color: S.greenBright }]}>BUDGET</Text>
+          <Text style={[styles.heroSubLabel, { color: S.orangeBright }]}>BUDGET</Text>
           <Text style={[styles.heroSubAmount, { color: '#FFFFFF' }]}>
             {fmt(SUMMARY.budget)}
           </Text>
@@ -152,10 +152,11 @@ function QuickNav() {
 }
 
 function TransactionRow({ item, isLast }: { item: (typeof RECENT)[number]; isLast: boolean }) {
+  const initial = item.merchant.charAt(0).toUpperCase();
   return (
     <View style={[styles.txRow, isLast && styles.txRowLast]}>
-      <View style={[styles.txAvatar, { backgroundColor: item.color + '1A' }]}>
-        <View style={[styles.txDot, { backgroundColor: item.color }]} />
+      <View style={[styles.txAvatar, { backgroundColor: item.color + '18' }]}>
+        <Text style={[styles.txInitial, { color: item.color }]}>{initial}</Text>
       </View>
       <View style={styles.txInfo}>
         <Text style={styles.txMerchant}>{item.merchant}</Text>
@@ -300,7 +301,7 @@ const styles = StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 3,
-    backgroundColor: S.greenBright,
+    backgroundColor: S.orangeBright,
   },
   heroDays: {
     fontSize: 12,
@@ -332,7 +333,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   heroSubCardGreen: {
-    backgroundColor: S.greenDim,
+    backgroundColor: S.orangeDim,
   },
   heroSubLabel: {
     fontSize: 8,
@@ -510,14 +511,15 @@ const styles = StyleSheet.create({
   txAvatar: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
-  txDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+  txInitial: {
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
   txInfo: {
     flex: 1,

@@ -1,64 +1,92 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
   Pressable,
-  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+} from 'react-native-reanimated';
 import { S } from '@/constants/theme';
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 
 const SUBS = [
-  { id: '1', name: 'Netflix', amount: 549, frequency: 'Monthly', dueDate: 'Mar 18', color: S.dotRed, auto: true, active: true },
-  { id: '2', name: 'Spotify', amount: 159, frequency: 'Monthly', dueDate: 'Mar 22', color: S.dotGreen, auto: true, active: true },
-  { id: '3', name: 'iCloud', amount: 49, frequency: 'Monthly', dueDate: 'Mar 15', color: S.dotBlue, auto: true, active: true },
-  { id: '4', name: 'Adobe CC', amount: 749, frequency: 'Monthly', dueDate: 'Mar 28', color: '#888888', auto: true, active: true },
-  { id: '5', name: 'YouTube Premium', amount: 369, frequency: 'Monthly', dueDate: 'Apr 1', color: S.dotRed, auto: true, active: true },
-  { id: '6', name: 'Canva Pro', amount: 499, frequency: 'Monthly', dueDate: 'Apr 5', color: S.dotPurple, auto: false, active: false },
+  { id: '1', name: 'Netflix', amount: 549, frequency: 'Monthly', dueDate: 'Mar 18', color: S.dotRed, active: true },
+  { id: '2', name: 'Spotify', amount: 159, frequency: 'Monthly', dueDate: 'Mar 22', color: S.dotGreen, active: true },
+  { id: '3', name: 'iCloud', amount: 49, frequency: 'Monthly', dueDate: 'Mar 15', color: S.dotBlue, active: true },
+  { id: '4', name: 'Adobe CC', amount: 749, frequency: 'Monthly', dueDate: 'Mar 28', color: '#888888', active: true },
+  { id: '5', name: 'YouTube', amount: 369, frequency: 'Monthly', dueDate: 'Apr 1', color: S.dotRed, active: true },
+  { id: '6', name: 'Canva Pro', amount: 499, frequency: 'Monthly', dueDate: 'Apr 5', color: S.dotPurple, active: false },
 ];
-
-const MONTHLY_TOTAL = SUBS.filter((s) => s.active).reduce((sum, s) => sum + s.amount, 0);
-const YEARLY_TOTAL = MONTHLY_TOTAL * 12;
-
-const BAR_ITEMS = SUBS.filter((s) => s.active).slice(0, 5);
-const BAR_MAX = Math.max(...BAR_ITEMS.map((s) => s.amount));
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const fmt = (n: number) =>
   '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 0 });
 
+// ─── Custom Toggle ────────────────────────────────────────────────────────────
+
+const TRACK_W = 44;
+const TRACK_H = 26;
+const THUMB_SIZE = 22;
+const THUMB_ON = TRACK_W - THUMB_SIZE - 2;  // = 20
+const THUMB_OFF = 2;
+
+function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  const offset = useSharedValue(value ? THUMB_ON : THUMB_OFF);
+
+  useEffect(() => {
+    offset.value = withSpring(value ? THUMB_ON : THUMB_OFF, {
+      damping: 16,
+      stiffness: 320,
+    });
+  }, [value]);
+
+  const thumbStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: offset.value }],
+  }));
+
+  return (
+    <Pressable
+      onPress={() => onChange(!value)}
+      hitSlop={8}
+      style={[
+        styles.track,
+        { backgroundColor: value ? S.orange : S.border },
+      ]}
+    >
+      <Animated.View style={[styles.thumb, thumbStyle]} />
+    </Pressable>
+  );
+}
+
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function HeroCard() {
+function HeroCard({ subs }: { subs: typeof SUBS }) {
+  const active = subs.filter((s) => s.active);
+  const total = active.reduce((sum, s) => sum + s.amount, 0);
+  const paused = subs.length - active.length;
+
   return (
     <View style={styles.heroCard}>
-      <View style={styles.heroTopRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.heroLabel}>MONTHLY TOTAL</Text>
-          <Text style={styles.heroAmount}>{fmt(MONTHLY_TOTAL)}</Text>
-          <Text style={styles.heroSub}>
-            {SUBS.filter((s) => s.active).length} active · {fmt(YEARLY_TOTAL)}/yr
-          </Text>
+      <Text style={styles.heroLabel}>MONTHLY TOTAL</Text>
+      <Text style={styles.heroAmount}>{fmt(total)}</Text>
+      <View style={styles.heroFooterRow}>
+        <View style={styles.heroPill}>
+          <Text style={styles.heroPillText}>{active.length} active</Text>
         </View>
-
-        {/* Mini bar chart */}
-        <View style={styles.barChart}>
-          {BAR_ITEMS.map((sub) => {
-            const barH = Math.max((sub.amount / BAR_MAX) * 48, 8);
-            return (
-              <View key={sub.id} style={styles.barCol}>
-                <View style={styles.barTrack}>
-                  <View style={[styles.bar, { height: barH, backgroundColor: sub.color }]} />
-                </View>
-              </View>
-            );
-          })}
-        </View>
+        {paused > 0 && (
+          <View style={[styles.heroPill, styles.heroPillMuted]}>
+            <Text style={[styles.heroPillText, styles.heroPillTextMuted]}>{paused} paused</Text>
+          </View>
+        )}
+        <Text style={styles.heroYearly}>{fmt(total * 12)}/yr</Text>
       </View>
     </View>
   );
@@ -67,16 +95,16 @@ function HeroCard() {
 function InsightCard() {
   return (
     <View style={styles.insightCard}>
-      <View style={styles.insightBang}>
-        <Text style={styles.insightBangText}>!</Text>
+      <View style={styles.insightIcon}>
+        <Text style={styles.insightIconText}>!</Text>
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.insightLabel}>AI INSIGHT</Text>
-        <Text style={styles.insightTitle}>
-          Canva Pro is paused but renews in 3 days. You haven't used it in 6 weeks.
+        <Text style={styles.insightBody}>
+          Canva Pro is paused but renews in 3 days. No usage in 6 weeks.
         </Text>
-        <Pressable style={styles.insightAction}>
-          <Text style={styles.insightActionText}>Consider cancelling →</Text>
+        <Pressable>
+          <Text style={styles.insightAction}>Consider cancelling →</Text>
         </Pressable>
       </View>
     </View>
@@ -92,38 +120,27 @@ function SubRow({
   onToggle: (id: string, val: boolean) => void;
   isLast: boolean;
 }) {
+  const initial = sub.name.charAt(0).toUpperCase();
+
   return (
-    <View style={[styles.subRow, !sub.active && styles.subRowPaused, !isLast && styles.subRowBorder]}>
-      <View style={[styles.subIcon, { backgroundColor: sub.color + '18' }]}>
-        <View style={[styles.subDot, { backgroundColor: sub.color }]} />
+    <View style={[styles.subRow, !isLast && styles.subRowBorder, !sub.active && styles.subRowPaused]}>
+      {/* Service icon */}
+      <View style={[styles.serviceIcon, { backgroundColor: sub.color + '18' }]}>
+        <Text style={[styles.serviceInitial, { color: sub.color }]}>{initial}</Text>
       </View>
+
+      {/* Info */}
       <View style={styles.subInfo}>
-        <View style={styles.subNameRow}>
-          <Text style={[styles.subName, !sub.active && styles.textDim]}>
-            {sub.name}
-          </Text>
-          {sub.auto && (
-            <View style={styles.autoBadge}>
-              <Text style={styles.autoBadgeText}>auto</Text>
-            </View>
-          )}
-        </View>
-        <Text style={[styles.subMeta, !sub.active && styles.textDim]}>
+        <Text style={styles.subName}>{sub.name}</Text>
+        <Text style={styles.subMeta}>
           {sub.frequency} · Due {sub.dueDate}
         </Text>
       </View>
+
+      {/* Right: amount + toggle */}
       <View style={styles.subRight}>
-        <Text style={[styles.subAmount, !sub.active && styles.textDim]}>
-          {fmt(sub.amount)}
-        </Text>
-        <Switch
-          value={sub.active}
-          onValueChange={(val) => onToggle(sub.id, val)}
-          trackColor={{ false: S.border, true: S.bgDark }}
-          thumbColor="#FFFFFF"
-          ios_backgroundColor={S.border}
-          style={{ transform: [{ scaleX: 0.82 }, { scaleY: 0.82 }] }}
-        />
+        <Text style={styles.subAmount}>{fmt(sub.amount)}</Text>
+        <Toggle value={sub.active} onChange={(val) => onToggle(sub.id, val)} />
       </View>
     </View>
   );
@@ -141,19 +158,17 @@ export default function SubscriptionsScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Subscriptions</Text>
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: 110 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: 120 }]}
         showsVerticalScrollIndicator={false}
       >
-        <HeroCard />
+        <HeroCard subs={subs} />
         <InsightCard />
 
-        {/* List */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>All subscriptions</Text>
           <Pressable style={styles.addBtn}>
@@ -199,16 +214,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
 
-  // Hero
+  // ── Hero ─────────────────────────────────────────────────────────────────────
   heroCard: {
     backgroundColor: S.bgDark,
     borderRadius: S.radiusXl,
-    padding: 22,
-  },
-  heroTopRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 16,
+    padding: 24,
+    gap: 10,
   },
   heroLabel: {
     fontSize: 9,
@@ -216,45 +227,45 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     color: S.textOnDarkSub,
     textTransform: 'uppercase',
-    marginBottom: 6,
   },
   heroAmount: {
-    fontSize: 38,
+    fontSize: 42,
     fontWeight: '800',
     color: S.textOnDark,
-    letterSpacing: -1.2,
-    lineHeight: 42,
+    letterSpacing: -1.5,
+    lineHeight: 46,
   },
-  heroSub: {
-    fontSize: 12,
-    color: S.textOnDarkSub,
-    fontWeight: '500',
-    marginTop: 4,
-  },
-
-  // Bar chart
-  barChart: {
+  heroFooterRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 6,
-    paddingBottom: 2,
-  },
-  barCol: {
-    width: 20,
     alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
   },
-  barTrack: {
-    width: '100%',
-    height: 52,
-    justifyContent: 'flex-end',
+  heroPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: S.orangeDim,
   },
-  bar: {
-    width: '100%',
-    borderRadius: 4,
-    minHeight: 6,
+  heroPillMuted: {
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  heroPillText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: S.textOnDark,
+  },
+  heroPillTextMuted: {
+    color: S.textOnDarkSub,
+  },
+  heroYearly: {
+    marginLeft: 'auto',
+    fontSize: 13,
+    fontWeight: '500',
+    color: S.textOnDarkSub,
   },
 
-  // Insight
+  // ── Insight ──────────────────────────────────────────────────────────────────
   insightCard: {
     backgroundColor: S.bgInsight,
     borderRadius: S.radiusXl,
@@ -264,7 +275,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 14,
   },
-  insightBang: {
+  insightIcon: {
     width: 30,
     height: 30,
     borderRadius: 15,
@@ -274,7 +285,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     marginTop: 1,
   },
-  insightBangText: {
+  insightIconText: {
     color: S.amber,
     fontSize: 14,
     fontWeight: '800',
@@ -287,31 +298,28 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     marginBottom: 5,
   },
-  insightTitle: {
+  insightBody: {
     fontSize: 14,
     fontWeight: '500',
     color: S.text,
-    lineHeight: 21,
+    lineHeight: 20,
     marginBottom: 8,
   },
   insightAction: {
-    alignSelf: 'flex-start',
-  },
-  insightActionText: {
     fontSize: 13,
     fontWeight: '600',
     color: S.amber,
   },
 
-  // Section
+  // ── Section header ────────────────────────────────────────────────────────────
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 6,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
     color: S.text,
     letterSpacing: -0.3,
@@ -320,17 +328,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 999,
-    borderWidth: 1,
-    borderColor: S.border,
-    backgroundColor: S.bgSurface,
+    backgroundColor: S.orange,
   },
   addBtnText: {
     fontSize: 13,
     fontWeight: '600',
-    color: S.text,
+    color: '#FFFFFF',
   },
 
-  // Sub list
+  // ── Sub list ─────────────────────────────────────────────────────────────────
   subList: {
     backgroundColor: S.bgSurface,
     borderRadius: S.radiusXl,
@@ -341,7 +347,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 18,
-    paddingVertical: 14,
+    paddingVertical: 15,
     gap: 14,
   },
   subRowBorder: {
@@ -349,45 +355,33 @@ const styles = StyleSheet.create({
     borderBottomColor: S.border,
   },
   subRowPaused: {
-    opacity: 0.5,
+    opacity: 0.45,
   },
-  subIcon: {
-    width: 40,
-    height: 40,
+
+  // Service icon (initial letter)
+  serviceIcon: {
+    width: 42,
+    height: 42,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
-  subDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+  serviceInitial: {
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
+
   subInfo: {
     flex: 1,
     gap: 3,
-  },
-  subNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
   },
   subName: {
     fontSize: 15,
     fontWeight: '600',
     color: S.text,
-  },
-  autoBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: S.greenSoft,
-  },
-  autoBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: S.green,
-    letterSpacing: 0.3,
+    letterSpacing: -0.1,
   },
   subMeta: {
     fontSize: 12,
@@ -396,7 +390,7 @@ const styles = StyleSheet.create({
   },
   subRight: {
     alignItems: 'flex-end',
-    gap: 2,
+    gap: 8,
   },
   subAmount: {
     fontSize: 15,
@@ -404,7 +398,23 @@ const styles = StyleSheet.create({
     color: S.text,
     letterSpacing: -0.3,
   },
-  textDim: {
-    color: S.textMuted,
+
+  // ── Custom toggle ─────────────────────────────────────────────────────────────
+  track: {
+    width: TRACK_W,
+    height: TRACK_H,
+    borderRadius: TRACK_H / 2,
+    justifyContent: 'center',
+  },
+  thumb: {
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
+    borderRadius: THUMB_SIZE / 2,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+    elevation: 2,
   },
 });

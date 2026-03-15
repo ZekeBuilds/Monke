@@ -15,74 +15,58 @@ import { S } from '@/constants/theme';
 // ─── Mock Parse ───────────────────────────────────────────────────────────────
 
 const MERCHANT_MAP: Record<string, { merchant: string; category: string; color: string }> = {
-  starbucks: { merchant: 'Starbucks', category: 'Coffee', color: S.dotAmber },
-  sbux: { merchant: 'Starbucks', category: 'Coffee', color: S.dotAmber },
-  coffee: { merchant: 'Coffee', category: 'Coffee', color: S.dotAmber },
-  jollibee: { merchant: 'Jollibee', category: 'Food & Dining', color: S.dotRed },
-  mcdo: { merchant: "McDonald's", category: 'Food & Dining', color: S.dotRed },
-  mcdonalds: { merchant: "McDonald's", category: 'Food & Dining', color: S.dotRed },
-  kfc: { merchant: 'KFC', category: 'Food & Dining', color: S.dotRed },
-  chowking: { merchant: 'Chowking', category: 'Food & Dining', color: S.dotRed },
-  mang: { merchant: 'Mang Inasal', category: 'Food & Dining', color: S.dotRed },
-  grab: { merchant: 'Grab', category: 'Transport', color: S.dotBlue },
-  angkas: { merchant: 'Angkas', category: 'Transport', color: S.dotBlue },
-  lrt: { merchant: 'LRT', category: 'Transport', color: S.dotBlue },
-  mrt: { merchant: 'MRT', category: 'Transport', color: S.dotBlue },
-  sm: { merchant: 'SM Supermarket', category: 'Groceries', color: S.dotGreen },
-  puregold: { merchant: 'Puregold', category: 'Groceries', color: S.dotGreen },
-  robinsons: { merchant: 'Robinsons', category: 'Groceries', color: S.dotGreen },
-  lazada: { merchant: 'Lazada', category: 'Shopping', color: S.dotPurple },
-  shopee: { merchant: 'Shopee', category: 'Shopping', color: S.dotPurple },
-  netflix: { merchant: 'Netflix', category: 'Subscriptions', color: S.dotRed },
-  spotify: { merchant: 'Spotify', category: 'Subscriptions', color: S.dotGreen },
-  meralco: { merchant: 'Meralco', category: 'Bills', color: S.dotAmber },
-  maynilad: { merchant: 'Maynilad', category: 'Bills', color: S.dotBlue },
+  starbucks: { merchant: 'Starbucks',      category: 'Coffee',         color: S.dotAmber  },
+  sbux:      { merchant: 'Starbucks',      category: 'Coffee',         color: S.dotAmber  },
+  coffee:    { merchant: 'Coffee',         category: 'Coffee',         color: S.dotAmber  },
+  jollibee:  { merchant: 'Jollibee',       category: 'Food & Dining',  color: S.dotRed    },
+  mcdo:      { merchant: "McDonald's",     category: 'Food & Dining',  color: S.dotRed    },
+  mcdonalds: { merchant: "McDonald's",     category: 'Food & Dining',  color: S.dotRed    },
+  kfc:       { merchant: 'KFC',            category: 'Food & Dining',  color: S.dotRed    },
+  chowking:  { merchant: 'Chowking',       category: 'Food & Dining',  color: S.dotRed    },
+  mang:      { merchant: 'Mang Inasal',    category: 'Food & Dining',  color: S.dotRed    },
+  grab:      { merchant: 'Grab',           category: 'Transport',      color: S.dotBlue   },
+  angkas:    { merchant: 'Angkas',         category: 'Transport',      color: S.dotBlue   },
+  lrt:       { merchant: 'LRT',            category: 'Transport',      color: S.dotBlue   },
+  mrt:       { merchant: 'MRT',            category: 'Transport',      color: S.dotBlue   },
+  sm:        { merchant: 'SM Supermarket', category: 'Groceries',      color: S.dotGreen  },
+  puregold:  { merchant: 'Puregold',       category: 'Groceries',      color: S.dotGreen  },
+  robinsons: { merchant: 'Robinsons',      category: 'Groceries',      color: S.dotGreen  },
+  lazada:    { merchant: 'Lazada',         category: 'Shopping',       color: S.dotPurple },
+  shopee:    { merchant: 'Shopee',         category: 'Shopping',       color: S.dotPurple },
+  netflix:   { merchant: 'Netflix',        category: 'Subscriptions',  color: S.dotRed    },
+  spotify:   { merchant: 'Spotify',        category: 'Subscriptions',  color: S.dotGreen  },
+  meralco:   { merchant: 'Meralco',        category: 'Bills',          color: S.dotAmber  },
+  maynilad:  { merchant: 'Maynilad',       category: 'Bills',          color: S.dotBlue   },
 };
 
-type ParseResult = {
-  merchant: string;
-  category: string;
-  color: string;
-  amount: number;
-} | null;
+type ParseResult = { merchant: string; category: string; color: string; amount: number } | null;
 
 function parseEntry(text: string): ParseResult {
   const lower = text.toLowerCase().trim();
   if (!lower) return null;
-
   const amountMatch = lower.match(/\d+(\.\d{1,2})?/);
   if (!amountMatch) return null;
   const amount = parseFloat(amountMatch[0]);
   if (amount <= 0) return null;
-
   for (const key of Object.keys(MERCHANT_MAP)) {
-    if (lower.includes(key)) {
-      return { ...MERCHANT_MAP[key], amount };
-    }
+    if (lower.includes(key)) return { ...MERCHANT_MAP[key], amount };
   }
-
-  const words = lower.split(/\s+/);
-  const firstWord = words[0];
+  const firstWord = lower.split(/\s+/)[0];
   if (firstWord && firstWord.length > 1) {
-    const merchant = firstWord.charAt(0).toUpperCase() + firstWord.slice(1);
-    return { merchant, category: 'Other', color: S.dotGray, amount };
+    return {
+      merchant: firstWord.charAt(0).toUpperCase() + firstWord.slice(1),
+      category: 'Other',
+      color: S.dotGray,
+      amount,
+    };
   }
-
   return null;
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
-type Method = 'type' | 'voice' | 'photo';
-const METHODS: { key: Method; label: string }[] = [
-  { key: 'type', label: 'Type' },
-  { key: 'voice', label: 'Voice' },
-  { key: 'photo', label: 'Photo' },
-];
-
 export default function ModalScreen() {
   const insets = useSafeAreaInsets();
-  const [method, setMethod] = useState<Method>('type');
   const [text, setText] = useState('');
   const parsed = parseEntry(text);
 
@@ -97,13 +81,12 @@ export default function ModalScreen() {
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.sheetWrap}
+        style={styles.kvWrap}
+        pointerEvents="box-none"
       >
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
-          {/* Handle */}
           <View style={styles.handle} />
 
-          {/* Title row */}
           <View style={styles.titleRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>Log expense</Text>
@@ -111,50 +94,24 @@ export default function ModalScreen() {
             </View>
             <Pressable
               onPress={() => router.back()}
-              style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.6 }]}
-              hitSlop={12}
+              style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.55 }]}
+              hitSlop={14}
             >
               <Text style={styles.closeBtnText}>✕</Text>
             </Pressable>
           </View>
 
-          {/* Method tabs */}
-          <View style={styles.tabs}>
-            {METHODS.map((m) => (
-              <Pressable
-                key={m.key}
-                onPress={() => setMethod(m.key)}
-                style={[styles.tab, method === m.key && styles.tabActive]}
-              >
-                <Text style={[styles.tabLabel, method === m.key && styles.tabLabelActive]}>
-                  {m.label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <TextInput
+            style={styles.input}
+            placeholder="jollibee 199, grab 90..."
+            placeholderTextColor={S.textMuted}
+            value={text}
+            onChangeText={setText}
+            autoFocus
+            multiline
+            returnKeyType="done"
+          />
 
-          {/* Input */}
-          {method === 'type' ? (
-            <TextInput
-              style={styles.input}
-              placeholder="jollibee 199, grab 90..."
-              placeholderTextColor={S.textMuted}
-              value={text}
-              onChangeText={setText}
-              autoFocus
-              multiline
-              returnKeyType="done"
-            />
-          ) : (
-            <Pressable style={styles.mediaPlaceholder}>
-              <Text style={styles.mediaIcon}>{method === 'voice' ? '🎙' : '📷'}</Text>
-              <Text style={styles.mediaLabel}>
-                {method === 'voice' ? 'Tap to start recording' : 'Take a photo of your receipt'}
-              </Text>
-            </Pressable>
-          )}
-
-          {/* AI Preview */}
           {parsed ? (
             <View style={styles.preview}>
               <Text style={styles.previewLabel}>AI PREVIEW</Text>
@@ -180,7 +137,6 @@ export default function ModalScreen() {
             </View>
           )}
 
-          {/* CTA */}
           <Pressable
             style={({ pressed }) => [
               styles.cta,
@@ -190,7 +146,9 @@ export default function ModalScreen() {
             onPress={handleLog}
             disabled={!parsed}
           >
-            <Text style={[styles.ctaText, !parsed && styles.ctaTextDisabled]}>Log Expense</Text>
+            <Text style={[styles.ctaText, !parsed && styles.ctaTextDisabled]}>
+              Log Expense
+            </Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -207,18 +165,24 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'rgba(0,0,0,0.52)',
   },
-  sheetWrap: {
+  kvWrap: {
+    ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: S.bgPage,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    backgroundColor: S.bgSurface,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
     paddingHorizontal: 20,
-    paddingTop: 12,
-    gap: 14,
+    paddingTop: 10,
+    gap: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 24,
+    elevation: 28,
   },
   handle: {
     width: 36,
@@ -251,7 +215,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: S.bgSurface,
+    backgroundColor: S.bgPage,
     borderWidth: 1,
     borderColor: S.border,
     alignItems: 'center',
@@ -261,41 +225,10 @@ const styles = StyleSheet.create({
   closeBtnText: {
     fontSize: 11,
     color: S.textSub,
-    fontWeight: '500',
-  },
-  tabs: {
-    flexDirection: 'row',
-    backgroundColor: S.bgSurface,
-    borderRadius: 999,
-    padding: 3,
-    borderWidth: 1,
-    borderColor: S.border,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: 9,
-    alignItems: 'center',
-    borderRadius: 999,
-  },
-  tabActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
-  tabLabel: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: S.textSub,
-  },
-  tabLabelActive: {
-    fontWeight: '700',
-    color: S.text,
+    fontWeight: '600',
   },
   input: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: S.bgPage,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: S.border,
@@ -303,32 +236,13 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     fontSize: 17,
     color: S.text,
-    minHeight: 88,
+    minHeight: 96,
     textAlignVertical: 'top',
     fontWeight: '400',
-    lineHeight: 24,
-  },
-  mediaPlaceholder: {
-    backgroundColor: S.bgSurface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: S.border,
-    borderStyle: 'dashed',
-    height: 96,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  mediaIcon: {
-    fontSize: 26,
-  },
-  mediaLabel: {
-    fontSize: 13,
-    color: S.textSub,
-    fontWeight: '400',
+    lineHeight: 26,
   },
   preview: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: S.bgPage,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: S.border,
@@ -337,12 +251,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   previewEmpty: {
-    backgroundColor: S.bgSurface,
+    backgroundColor: S.bgPage,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: S.border,
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 18,
     alignItems: 'center',
   },
   previewEmptyText: {
@@ -391,7 +305,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   cta: {
-    backgroundColor: S.bgDark,
+    backgroundColor: S.orange,
     borderRadius: 999,
     paddingVertical: 17,
     alignItems: 'center',
