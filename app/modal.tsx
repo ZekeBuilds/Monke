@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,13 +9,33 @@ import {
   Platform,
   Modal,
   ScrollView,
-  Vibration,
+  Dimensions,
 } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withRepeat,
+  withTiming,
+  withSequence,
+  Easing,
+  cancelAnimation,
+} from 'react-native-reanimated';
+import { Ionicons } from '@expo/vector-icons';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { Audio } from 'expo-av';
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S } from '@/constants/theme';
 
-// ─── Mock Parse ───────────────────────────────────────────────────────────────
+const SCREEN = Dimensions.get('window');
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type InputMode = 'text' | 'voice' | 'receipt';
+type ParseResult = { merchant: string; category: string; color: string; amount: number } | null;
+
+// ─── Data ─────────────────────────────────────────────────────────────────────
 
 const MERCHANT_MAP: Record<string, { merchant: string; category: string; color: string }> = {
   starbucks: { merchant: 'Starbucks',      category: 'Coffee',         color: S.dotAmber  },
@@ -42,17 +62,15 @@ const MERCHANT_MAP: Record<string, { merchant: string; category: string; color: 
   maynilad:  { merchant: 'Maynilad',       category: 'Bills',          color: S.dotBlue   },
 };
 
-// ─── Quick Recents ────────────────────────────────────────────────────────────
-
-const RECENTS: { label: string; text: string }[] = [
-  { label: 'Jollibee ₱199',    text: 'jollibee 199'    },
-  { label: 'Grab ₱145',        text: 'grab 145'        },
-  { label: 'Starbucks ₱185',   text: 'starbucks 185'   },
-  { label: 'SM Supermarket ₱1,240', text: 'sm 1240'   },
-  { label: 'Netflix ₱549',     text: 'netflix 549'     },
+const ACCOUNTS = [
+  { id: 'cash',  label: 'Cash'  },
+  { id: 'gcash', label: 'GCash' },
+  { id: 'maya',  label: 'Maya'  },
+  { id: 'bdo',   label: 'BDO'   },
 ];
 
-type ParseResult = { merchant: string; category: string; color: string; amount: number } | null;
+
+// ─── Parser ───────────────────────────────────────────────────────────────────
 
 function parseEntry(text: string): ParseResult {
   const lower = text.toLowerCase().trim();
@@ -76,12 +94,248 @@ function parseEntry(text: string): ParseResult {
   return null;
 }
 
+// ─── Receipt Scanner ──────────────────────────────────────────────────────────
+
+const FINDER_W = SCREEN.width * 0.78;
+const FINDER_H = FINDER_W * 1.45;
+const CORNER = 24;
+const CORNER_T = 3;
+
+function ReceiptScanner({
+  onClose,
+  onResult,
+}: {
+  onClose: () => void;
+  onResult: (text: string) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [permission, requestPermission] = useCameraPermissions();
+  const [scanning, setScanning] = useState(false);
+  const cameraRef = useRef<CameraView>(null);
+
+  const scanY = useSharedValue(0);
+
+  useEffect(() => {
+    if (!permission?.granted) requestPermission();
+  }, []);
+
+  useEffect(() => {
+    scanY.value = withRepeat(
+      withTiming(FINDER_H - 2, { duration: 1800, easing: Easing.inOut(Easing.quad) }),
+      -1,
+      true,
+    );
+    return () => cancelAnimation(scanY);
+  }, []);
+
+  const scanLineStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: scanY.value }],
+  }));
+
+  const handleCapture = async () => {
+    if (!cameraRef.current || scanning) return;
+    setScanning(true);
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    try {
+      await cameraRef.current.takePictureAsync({ quality: 0.7 });
+      // TODO: send photo to OCR/AI endpoint → parse receipt
+      // For now: mock result after brief delay
+      setTimeout(() => {
+        onResult('jollibee 199');
+        setScanning(false);
+      }, 900);
+    } catch {
+      setScanning(false);
+    }
+  };
+
+  if (!permission) return null;
+
+  if (!permission.granted) {
+    return (
+      <View style={sc.permWrap}>
+        <Ionicons name="camera-outline" size={48} color="rgba(255,255,255,0.4)" />
+        <Text style={sc.permTitle}>Camera access needed</Text>
+        <Text style={sc.permSub}>To scan receipts, allow camera access.</Text>
+        <Pressable style={sc.permBtn} onPress={requestPermission}>
+          <Text style={sc.permBtnText}>Allow Camera</Text>
+        </Pressable>
+        <Pressable onPress={onClose} hitSlop={16} style={{ marginTop: 12 }}>
+          <Text style={sc.permCancel}>Cancel</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View style={sc.root}>
+      {/* Live camera feed */}
+      <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" />
+
+      {/* Dark overlay outside viewfinder */}
+      <View style={sc.overlayTop} />
+      <View style={sc.overlayRow}>
+        <View style={sc.overlaySide} />
+        <View style={sc.finder}>
+          {/* Corner brackets */}
+          <View style={[sc.corner, sc.cornerTL]}>
+            <View style={[sc.cornerH, { backgroundColor: S.orange }]} />
+            <View style={[sc.cornerV, { backgroundColor: S.orange }]} />
+          </View>
+          <View style={[sc.corner, sc.cornerTR]}>
+            <View style={[sc.cornerH, { backgroundColor: S.orange }]} />
+            <View style={[sc.cornerV, sc.cornerVR, { backgroundColor: S.orange }]} />
+          </View>
+          <View style={[sc.corner, sc.cornerBL]}>
+            <View style={[sc.cornerH, sc.cornerHB, { backgroundColor: S.orange }]} />
+            <View style={[sc.cornerV, { backgroundColor: S.orange }]} />
+          </View>
+          <View style={[sc.corner, sc.cornerBR]}>
+            <View style={[sc.cornerH, sc.cornerHB, { backgroundColor: S.orange }]} />
+            <View style={[sc.cornerV, sc.cornerVR, { backgroundColor: S.orange }]} />
+          </View>
+
+          {/* Animated scan line */}
+          <Animated.View style={[sc.scanLine, scanLineStyle]} />
+        </View>
+        <View style={sc.overlaySide} />
+      </View>
+      <View style={sc.overlayBottom} />
+
+      {/* Top bar */}
+      <View style={[sc.topBar, { top: insets.top + 12 }]}>
+        <Pressable onPress={onClose} hitSlop={16} style={sc.topBtn}>
+          <Ionicons name="close" size={20} color="#FFFFFF" />
+        </Pressable>
+        <Text style={sc.topLabel}>Scan Receipt</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
+      {/* Bottom controls */}
+      <View style={[sc.bottomBar, { paddingBottom: insets.bottom + 24 }]}>
+        <Text style={sc.instruction}>Point camera at your receipt</Text>
+        <Pressable
+          style={[sc.captureBtn, scanning && sc.captureBtnScanning]}
+          onPress={handleCapture}
+          disabled={scanning}
+        >
+          <View style={sc.captureBtnInner} />
+        </Pressable>
+        {scanning && <Text style={sc.scanningLabel}>Scanning...</Text>}
+      </View>
+    </View>
+  );
+}
+
+// ─── Voice Input ──────────────────────────────────────────────────────────────
+
+function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; onCancel: () => void }) {
+  const [recording, setRecording] = useState<Audio.Recording | null>(null);
+  const [seconds, setSeconds] = useState(0);
+  const [processing, setProcessing] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const ring1 = useSharedValue(1);
+  const ring2 = useSharedValue(1);
+
+  const startPulse = () => {
+    ring1.value = withRepeat(withSequence(
+      withTiming(1.3, { duration: 550, easing: Easing.out(Easing.ease) }),
+      withTiming(1,   { duration: 550, easing: Easing.in(Easing.ease) }),
+    ), -1);
+    ring2.value = withRepeat(withSequence(
+      withTiming(1,   { duration: 275 }),
+      withTiming(1.6, { duration: 650, easing: Easing.out(Easing.ease) }),
+      withTiming(1,   { duration: 650, easing: Easing.in(Easing.ease) }),
+    ), -1);
+  };
+
+  const stopPulse = () => {
+    cancelAnimation(ring1); ring1.value = withTiming(1, { duration: 150 });
+    cancelAnimation(ring2); ring2.value = withTiming(1, { duration: 150 });
+  };
+
+  const r1Style = useAnimatedStyle(() => ({ transform: [{ scale: ring1.value }], opacity: 0.15 }));
+  const r2Style = useAnimatedStyle(() => ({ transform: [{ scale: ring2.value }], opacity: 0.08 }));
+
+  const startRecording = async () => {
+    const { granted } = await Audio.requestPermissionsAsync();
+    if (!granted) return;
+
+    await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+    const { recording: rec } = await Audio.Recording.createAsync(
+      Audio.RecordingOptionsPresets.HIGH_QUALITY,
+    );
+    setRecording(rec);
+    setSeconds(0);
+    startPulse();
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    timerRef.current = setInterval(() => setSeconds(s => s + 1), 1000);
+  };
+
+  const stopRecording = async () => {
+    if (!recording) return;
+    if (timerRef.current) clearInterval(timerRef.current);
+    stopPulse();
+    setProcessing(true);
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+    await recording.stopAndUnloadAsync();
+    // TODO: send recording.getURI() to Whisper / speech-to-text API
+    // Mock result after brief "processing" delay
+    setTimeout(() => {
+      setProcessing(false);
+      onResult('jollibee 199');
+    }, 800);
+  };
+
+  useEffect(() => {
+    startRecording();
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      recording?.stopAndUnloadAsync().catch(() => null);
+    };
+  }, []);
+
+  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+  return (
+    <View style={vo.wrap}>
+      {processing ? (
+        <View style={vo.processingWrap}>
+          <Ionicons name="sparkles-outline" size={32} color={S.orange} />
+          <Text style={vo.processingText}>Processing...</Text>
+        </View>
+      ) : (
+        <>
+          <Text style={vo.timer}>{fmt(seconds)}</Text>
+          <View style={vo.micOuter}>
+            <Animated.View style={[vo.ring, vo.ring2, r2Style, { backgroundColor: S.orange }]} />
+            <Animated.View style={[vo.ring, vo.ring1, r1Style, { backgroundColor: S.orange }]} />
+            <Pressable style={vo.micBtn} onPress={stopRecording}>
+              <Ionicons name="stop" size={28} color="#FFFFFF" />
+            </Pressable>
+          </View>
+          <Text style={vo.hint}>Tap to stop recording</Text>
+        </>
+      )}
+
+      <Pressable onPress={onCancel} style={vo.cancelBtn} hitSlop={12}>
+        <Text style={vo.cancelText}>Cancel</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function ModalScreen() {
   const insets = useSafeAreaInsets();
   const [visible, setVisible] = useState(true);
+  const [mode, setMode] = useState<InputMode>('text');
   const [text, setText] = useState('');
+  const [accountIdx, setAccountIdx] = useState(0);
   const parsed = parseEntry(text);
 
   const handleClose = useCallback(() => {
@@ -89,11 +343,23 @@ export default function ModalScreen() {
     setTimeout(() => router.back(), 320);
   }, []);
 
-  const handleLog = useCallback(() => {
+  const handleLog = useCallback(async () => {
     if (!parsed) return;
-    Vibration.vibrate(45);
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     handleClose();
   }, [parsed, handleClose]);
+
+  const handleVoiceResult = useCallback((result: string) => {
+    setText(result);
+    setMode('text');
+  }, []);
+
+  const handleReceiptResult = useCallback((result: string) => {
+    setText(result);
+    setMode('text');
+  }, []);
+
+  const isLogging = mode === 'text' && !!parsed;
 
   return (
     <View style={styles.root}>
@@ -103,125 +369,155 @@ export default function ModalScreen() {
         animationType="slide"
         onRequestClose={handleClose}
       >
-      <View style={styles.modalRoot}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.kvWrap}
-        pointerEvents="box-none"
-      >
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
-          <View style={styles.handle} />
-
-          <View style={styles.titleRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.title}>Log expense</Text>
-              <Text style={styles.subtitle}>Type naturally. AI parses the rest.</Text>
-            </View>
-            <Pressable
-              onPress={handleClose}
-              style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.55 }]}
-              hitSlop={14}
+        {/* ── Receipt — full screen ── */}
+        {mode === 'receipt' ? (
+          <ReceiptScanner onClose={() => setMode('text')} onResult={handleReceiptResult} />
+        ) : (
+          <View style={styles.modalRoot}>
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+              style={styles.kvWrap}
+              pointerEvents="box-none"
             >
-              <Text style={styles.closeBtnText}>✕</Text>
-            </Pressable>
-          </View>
+              <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24) }]}>
+                <View style={styles.handle} />
 
-          {/* Quick recents */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.recentsRow}
-            keyboardShouldPersistTaps="always"
-          >
-            {RECENTS.map((r) => (
-              <Pressable
-                key={r.text}
-                style={({ pressed }) => [styles.recentChip, pressed && { opacity: 0.65 }]}
-                onPress={() => setText(r.text)}
-              >
-                <Text style={styles.recentChipText}>{r.label}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-
-          <TextInput
-            style={styles.input}
-            placeholder="try: jollibee 150, grab 90..."
-            placeholderTextColor={S.textMuted}
-            value={text}
-            onChangeText={setText}
-            autoFocus
-            multiline
-            returnKeyType="done"
-          />
-
-          {parsed ? (
-            <View style={styles.preview}>
-              <Text style={styles.previewLabel}>AI PREVIEW</Text>
-              <View style={styles.previewRow}>
-                <Text style={styles.previewMerchant}>{parsed.merchant}</Text>
-                <View style={styles.previewRight}>
-                  <View style={[styles.catBadge, { backgroundColor: parsed.color + '22' }]}>
-                    <Text style={[styles.catBadgeText, { color: parsed.color }]}>
-                      {parsed.category}
-                    </Text>
-                  </View>
-                  <Text style={styles.previewAmount}>
-                    ₱{parsed.amount.toLocaleString('en-PH')}
-                  </Text>
+                {/* Title */}
+                <View style={styles.titleRow}>
+                  <Text style={styles.title}>Log expense</Text>
+                  <Pressable
+                    onPress={handleClose}
+                    style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.55 }]}
+                    hitSlop={14}
+                  >
+                    <Ionicons name="close" size={16} color={S.textSub} />
+                  </Pressable>
                 </View>
-              </View>
-            </View>
-          ) : (
-            <View style={styles.previewEmpty}>
-              <Text style={styles.previewEmptyText}>
-                Start typing and AI will parse your expense
-              </Text>
-            </View>
-          )}
 
-          <Pressable
-            style={({ pressed }) => [
-              styles.cta,
-              !parsed && styles.ctaDisabled,
-              pressed && parsed && { opacity: 0.85 },
-            ]}
-            onPress={handleLog}
-            disabled={!parsed}
-          >
-            <Text style={[styles.ctaText, !parsed && styles.ctaTextDisabled]}>
-              Log Expense
-            </Text>
-          </Pressable>
-        </View>
-      </KeyboardAvoidingView>
-      </View>
+                {/* ── Mode switcher ── */}
+                <View style={styles.modeTabs}>
+                  {(['text', 'voice', 'receipt'] as InputMode[]).map((m) => {
+                    const icon = m === 'text' ? 'pencil-outline' : m === 'voice' ? 'mic-outline' : 'camera-outline';
+                    const label = m === 'text' ? 'Type' : m === 'voice' ? 'Voice' : 'Scan';
+                    const active = mode === m;
+                    return (
+                      <Pressable
+                        key={m}
+                        style={[styles.modeTab, active && styles.modeTabActive]}
+                        onPress={() => setMode(m)}
+                      >
+                        <Ionicons name={icon} size={15} color={active ? S.orange : S.textMuted} />
+                        <Text style={[styles.modeTabText, active && styles.modeTabTextActive]}>{label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {/* ── Text mode ── */}
+                {mode === 'text' && (
+                  <>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="jollibee 150, grab 90..."
+                      placeholderTextColor={S.textMuted}
+                      value={text}
+                      onChangeText={setText}
+                      autoFocus
+                      multiline
+                      returnKeyType="done"
+                    />
+
+
+                    {parsed ? (
+                      <Animated.View entering={FadeIn.duration(200)} style={styles.preview}>
+                        <Text style={styles.previewLabel}>AI PREVIEW</Text>
+                        <View style={styles.previewRow}>
+                          <Text style={styles.previewMerchant}>{parsed.merchant}</Text>
+                          <View style={styles.previewRight}>
+                            <View style={[styles.catBadge, { backgroundColor: parsed.color + '22' }]}>
+                              <Text style={[styles.catBadgeText, { color: parsed.color }]}>
+                                {parsed.category}
+                              </Text>
+                            </View>
+                            <Text style={styles.previewAmount}>
+                              ₱{parsed.amount.toLocaleString('en-PH')}
+                            </Text>
+                          </View>
+                        </View>
+                      </Animated.View>
+                    ) : null}
+                  </>
+                )}
+
+                {/* ── Voice mode ── */}
+                {mode === 'voice' && (
+                  <VoiceInput
+                    onResult={handleVoiceResult}
+                    onCancel={() => setMode('text')}
+                  />
+                )}
+
+                {/* ── Account row ── */}
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.accountChips}
+                  keyboardShouldPersistTaps="always"
+                >
+                  {ACCOUNTS.map((a, i) => (
+                    <Pressable
+                      key={a.id}
+                      style={[styles.accountChip, accountIdx === i && styles.accountChipActive]}
+                      onPress={() => setAccountIdx(i)}
+                    >
+                      <Text style={[styles.accountChipText, accountIdx === i && styles.accountChipTextActive]}>
+                        {a.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+
+                {/* ── Log button ── */}
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.logBtn,
+                    !isLogging && styles.logBtnDisabled,
+                    pressed && isLogging && { opacity: 0.85 },
+                  ]}
+                  onPress={handleLog}
+                  disabled={!isLogging}
+                >
+                  <Text style={[styles.logBtnText, !isLogging && styles.logBtnTextDisabled]}>
+                    Log expense
+                  </Text>
+                  <Ionicons
+                    name="arrow-up"
+                    size={16}
+                    color={isLogging ? '#FFFFFF' : S.textMuted}
+                  />
+                </Pressable>
+              </View>
+            </KeyboardAvoidingView>
+          </View>
+        )}
       </Modal>
     </View>
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
+// ─── Sheet styles ─────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  modalRoot: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  kvWrap: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'flex-end',
-  },
+  root: { flex: 1 },
+  modalRoot: { flex: 1, justifyContent: 'flex-end' },
+  kvWrap: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: S.bgSurface,
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
     paddingHorizontal: 20,
     paddingTop: 10,
-    gap: 16,
+    gap: 14,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -6 },
     shadowOpacity: 0.1,
@@ -229,159 +525,205 @@ const styles = StyleSheet.create({
     elevation: 28,
   },
   handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: S.border,
-    alignSelf: 'center',
-    marginBottom: 2,
+    width: 36, height: 4, borderRadius: 2,
+    backgroundColor: S.border, alignSelf: 'center', marginBottom: 2,
   },
   titleRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
   title: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: S.text,
-    letterSpacing: -0.6,
-    lineHeight: 32,
-  },
-  subtitle: {
-    fontSize: 13,
-    color: S.textSub,
-    fontWeight: '400',
-    marginTop: 2,
-    lineHeight: 18,
+    fontSize: 22, fontWeight: '700', color: S.text, letterSpacing: -0.5,
   },
   closeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: S.bgPage, borderWidth: 1, borderColor: S.border,
+    alignItems: 'center', justifyContent: 'center',
+  },
+
+  // Mode tabs
+  modeTabs: {
+    flexDirection: 'row',
     backgroundColor: S.bgPage,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: S.border,
+    padding: 3,
+    gap: 2,
+  },
+  modeTab: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 4,
-  },
-  closeBtnText: {
-    fontSize: 11,
-    color: S.textSub,
-    fontWeight: '600',
-  },
-  recentsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingVertical: 2,
-  },
-  recentChip: {
-    paddingHorizontal: 14,
+    gap: 5,
     paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: S.bgPage,
-    borderWidth: 1,
-    borderColor: S.border,
+    borderRadius: 9,
   },
-  recentChipText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: S.text,
-  },
+  modeTabActive: { backgroundColor: S.bgSurface, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+  modeTabText: { fontSize: 13, fontWeight: '600', color: S.textMuted },
+  modeTabTextActive: { color: S.orange },
+
+  // Input
   input: {
-    backgroundColor: S.bgPage,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: S.border,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 17,
-    color: S.text,
-    minHeight: 96,
-    textAlignVertical: 'top',
-    fontWeight: '400',
-    lineHeight: 26,
+    backgroundColor: S.bgPage, borderRadius: 16, borderWidth: 1, borderColor: S.border,
+    paddingHorizontal: 16, paddingVertical: 14, fontSize: 17, color: S.text,
+    minHeight: 88, textAlignVertical: 'top', fontWeight: '400', lineHeight: 26,
   },
+
+  // Preview
   preview: {
-    backgroundColor: S.bgPage,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: S.border,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 8,
-  },
-  previewEmpty: {
-    backgroundColor: S.bgPage,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: S.border,
-    paddingHorizontal: 16,
-    paddingVertical: 18,
-    alignItems: 'center',
-  },
-  previewEmptyText: {
-    fontSize: 13,
-    color: S.textMuted,
-    fontWeight: '400',
-    textAlign: 'center',
+    backgroundColor: S.bgPage, borderRadius: 14, borderWidth: 1,
+    borderColor: S.border, paddingHorizontal: 16, paddingVertical: 13, gap: 7,
   },
   previewLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    color: S.textMuted,
-    textTransform: 'uppercase',
+    fontSize: 9, fontWeight: '700', letterSpacing: 1.5,
+    color: S.textMuted, textTransform: 'uppercase',
   },
-  previewRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  previewRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  previewMerchant: { fontSize: 17, fontWeight: '700', color: S.text, letterSpacing: -0.3 },
+  previewRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  catBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  catBadgeText: { fontSize: 12, fontWeight: '600', letterSpacing: 0.1 },
+  previewAmount: { fontSize: 18, fontWeight: '800', color: S.text, letterSpacing: -0.5 },
+
+  accountChips: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  accountChip: {
+    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
+    backgroundColor: S.bgPage, borderWidth: 1, borderColor: S.border,
   },
-  previewMerchant: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: S.text,
-    letterSpacing: -0.4,
-  },
-  previewRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  catBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  catBadgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.1,
-  },
-  previewAmount: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: S.text,
-    letterSpacing: -0.5,
-  },
-  cta: {
+  accountChipActive: { backgroundColor: S.bgDark, borderColor: S.bgDark },
+  accountChipText: { fontSize: 13, fontWeight: '600', color: S.textSub },
+  accountChipTextActive: { color: '#FFFFFF' },
+
+  logBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 16, borderRadius: 18,
     backgroundColor: S.orange,
-    borderRadius: 999,
-    paddingVertical: 17,
-    alignItems: 'center',
   },
-  ctaDisabled: {
-    backgroundColor: S.border,
+  logBtnDisabled: { backgroundColor: S.border },
+  logBtnText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.1 },
+  logBtnTextDisabled: { color: S.textMuted },
+});
+
+// ─── Receipt scanner styles ───────────────────────────────────────────────────
+
+const OVERLAY_SIDE = (SCREEN.width - FINDER_W) / 2;
+const OVERLAY_V = (SCREEN.height - FINDER_H) / 2;
+
+const sc = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#000' },
+
+  // Overlay panels that darken outside the viewfinder
+  overlayTop: {
+    position: 'absolute', top: 0, left: 0, right: 0,
+    height: OVERLAY_V, backgroundColor: 'rgba(0,0,0,0.62)',
   },
-  ctaText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: 0.2,
+  overlayRow: {
+    position: 'absolute', top: OVERLAY_V, left: 0, right: 0,
+    height: FINDER_H, flexDirection: 'row',
   },
-  ctaTextDisabled: {
-    color: S.textMuted,
+  overlaySide: { width: OVERLAY_SIDE, backgroundColor: 'rgba(0,0,0,0.62)' },
+  overlayBottom: {
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    top: OVERLAY_V + FINDER_H, backgroundColor: 'rgba(0,0,0,0.62)',
   },
+
+  // Viewfinder
+  finder: {
+    width: FINDER_W, height: FINDER_H,
+    borderRadius: 16, overflow: 'hidden',
+  },
+
+  // Corner brackets
+  corner: { position: 'absolute', width: CORNER, height: CORNER },
+  cornerTL: { top: 0, left: 0 },
+  cornerTR: { top: 0, right: 0 },
+  cornerBL: { bottom: 0, left: 0 },
+  cornerBR: { bottom: 0, right: 0 },
+  cornerH: { position: 'absolute', top: 0, left: 0, width: CORNER, height: CORNER_T, borderRadius: 2 },
+  cornerHB: { top: undefined, bottom: 0 },
+  cornerV: { position: 'absolute', top: 0, left: 0, width: CORNER_T, height: CORNER, borderRadius: 2 },
+  cornerVR: { left: undefined, right: 0 },
+
+  // Scan line
+  scanLine: {
+    position: 'absolute', left: 8, right: 8, height: 2, borderRadius: 1,
+    backgroundColor: S.orange,
+    shadowColor: S.orange, shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.9, shadowRadius: 6, elevation: 6,
+  },
+
+  // Top bar
+  topBar: {
+    position: 'absolute', left: 0, right: 0,
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', paddingHorizontal: 20,
+  },
+  topBtn: {
+    width: 38, height: 38, borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  topLabel: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', letterSpacing: -0.3 },
+
+  // Bottom controls
+  bottomBar: {
+    position: 'absolute', bottom: 0, left: 0, right: 0,
+    alignItems: 'center', gap: 16,
+  },
+  instruction: { fontSize: 14, color: 'rgba(255,255,255,0.6)', fontWeight: '500' },
+  captureBtn: {
+    width: 68, height: 68, borderRadius: 34,
+    borderWidth: 3, borderColor: '#FFFFFF',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  captureBtnScanning: { borderColor: S.orange },
+  captureBtnInner: {
+    width: 52, height: 52, borderRadius: 26,
+    backgroundColor: '#FFFFFF',
+  },
+  scanningLabel: { fontSize: 13, color: S.orange, fontWeight: '600' },
+
+  // Permission screen
+  permWrap: {
+    flex: 1, backgroundColor: '#0A0A0A',
+    alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 40,
+  },
+  permTitle: { fontSize: 20, fontWeight: '700', color: '#FFFFFF', letterSpacing: -0.4 },
+  permSub: { fontSize: 14, color: 'rgba(255,255,255,0.5)', textAlign: 'center', lineHeight: 21 },
+  permBtn: {
+    marginTop: 8, paddingHorizontal: 28, paddingVertical: 14,
+    borderRadius: 999, backgroundColor: S.orange,
+  },
+  permBtnText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+  permCancel: { fontSize: 14, color: 'rgba(255,255,255,0.4)', fontWeight: '500' },
+});
+
+// ─── Voice input styles ───────────────────────────────────────────────────────
+
+const MIC_SIZE = 68;
+const RING_BASE = MIC_SIZE;
+
+const vo = StyleSheet.create({
+  wrap: { alignItems: 'center', paddingVertical: 20, gap: 14 },
+  timer: { fontSize: 32, fontWeight: '700', color: S.text, letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  micOuter: {
+    width: RING_BASE * 2, height: RING_BASE * 2,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  ring: { position: 'absolute', borderRadius: 999 },
+  ring1: { width: RING_BASE * 1.4, height: RING_BASE * 1.4 },
+  ring2: { width: RING_BASE * 1.75, height: RING_BASE * 1.75 },
+  micBtn: {
+    width: MIC_SIZE, height: MIC_SIZE, borderRadius: MIC_SIZE / 2,
+    backgroundColor: '#EF4444',
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#EF4444', shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.45, shadowRadius: 12, elevation: 12, zIndex: 10,
+  },
+  hint: { fontSize: 13, color: S.textSub, fontWeight: '400' },
+  cancelBtn: { paddingVertical: 4 },
+  cancelText: { fontSize: 13, color: S.textMuted, fontWeight: '500' },
+  processingWrap: { alignItems: 'center', gap: 12, paddingVertical: 28 },
+  processingText: { fontSize: 16, fontWeight: '600', color: S.text },
 });
