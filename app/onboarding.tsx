@@ -7,42 +7,46 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
-  Dimensions,
+  ScrollView,
+  Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 
-const { width } = Dimensions.get('window');
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 type BudgetPeriod = 'Daily' | 'Weekly' | 'Monthly';
 
-// ─── Progress Dots ────────────────────────────────────────────────────────────
+const TOTAL_STEPS = 4;
 
-function ProgressDots({ total, current }: { total: number; current: number }) {
+// ─── Animated Progress Bar ────────────────────────────────────────────────────
+
+function ProgressBar({ step }: { step: number }) {
+  const progress = useRef(new Animated.Value((step + 1) / TOTAL_STEPS)).current;
+
+  React.useEffect(() => {
+    Animated.spring(progress, {
+      toValue: (step + 1) / TOTAL_STEPS,
+      tension: 60,
+      friction: 10,
+      useNativeDriver: false,
+    }).start();
+  }, [step]);
+
+  const widthPct = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0%', '100%'],
+  });
+
   return (
-    <View style={pd.row}>
-      {Array.from({ length: total }).map((_, i) => (
-        <View
-          key={i}
-          style={[
-            pd.dot,
-            i === current && pd.dotActive,
-            i < current  && pd.dotDone,
-          ]}
-        />
-      ))}
+    <View style={pb.track}>
+      <Animated.View style={[pb.fill, { width: widthPct }]} />
     </View>
   );
 }
 
-const pd = StyleSheet.create({
-  row:       { flexDirection: 'row', gap: 6, alignItems: 'center' },
-  dot:       { width: 6, height: 6, borderRadius: 3, backgroundColor: S.border },
-  dotActive: { width: 22, borderRadius: 3, backgroundColor: S.orange },
-  dotDone:   { backgroundColor: S.orangeSoft },
+const pb = StyleSheet.create({
+  track: { height: 3, backgroundColor: S.border },
+  fill:  { height: 3, backgroundColor: S.orange },
 });
 
 // ─── Step 1: Name ─────────────────────────────────────────────────────────────
@@ -57,22 +61,22 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
       style={{ flex: 1 }}
     >
       <View style={s.stepWrap}>
-        {/* Logo mark */}
-        <View style={s.logoWrap}>
-          <View style={s.logoBox}>
-            <Text style={s.logoLetter}>S</Text>
+        {/* Logo lockup */}
+        <View style={s.logoRow}>
+          <View style={s.logoMark}>
+            <Text style={s.logoMarkText}>S</Text>
           </View>
-          <Text style={s.logoWordmark}>spent</Text>
+          <Text style={s.logoName}>spent</Text>
         </View>
 
         {/* Heading */}
-        <View style={s.headingWrap}>
-          <Text style={s.heading}>What's your{'\n'}name?</Text>
-          <Text style={s.subheading}>We'll make the app feel like it's yours.</Text>
+        <View style={s.headingBlock}>
+          <Text style={s.heading}>What do{'\n'}we call you?</Text>
+          <Text style={s.sub}>We'll personalize the app just for you.</Text>
         </View>
 
-        {/* Input */}
-        <View style={s.nameInputWrap}>
+        {/* Big underlined input */}
+        <View style={s.nameBlock}>
           <TextInput
             style={s.nameInput}
             placeholder="Your first name"
@@ -84,23 +88,20 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
             returnKeyType="done"
             onSubmitEditing={() => canContinue && onNext(name.trim())}
           />
+          <View style={[s.nameLine, canContinue && s.nameLineActive]} />
           {canContinue && (
-            <View style={s.nameCheck}>
-              <Text style={s.nameCheckText}>✓</Text>
-            </View>
+            <Text style={s.nameHint}>Nice to meet you, {name.trim()} 👋</Text>
           )}
         </View>
 
         <View style={{ flex: 1 }} />
 
         <Pressable
-          style={[s.cta, !canContinue && s.ctaDisabled]}
+          style={[s.cta, !canContinue && s.ctaOff]}
           onPress={() => canContinue && onNext(name.trim())}
           disabled={!canContinue}
         >
-          <Text style={[s.ctaText, !canContinue && s.ctaTextDisabled]}>
-            Continue
-          </Text>
+          <Text style={[s.ctaLabel, !canContinue && s.ctaLabelOff]}>Continue</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -109,200 +110,253 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
 
 // ─── Step 2: Budget ───────────────────────────────────────────────────────────
 
-const PERIOD_CONFIG: Record<BudgetPeriod, { desc: string; placeholder: string; hint: (v: number) => string }> = {
-  Daily:   { desc: 'Great for strict day-to-day control',   placeholder: '500',   hint: v => `₱${(v * 30).toLocaleString('en-PH')} per month` },
-  Weekly:  { desc: 'Popular for paycheck-based spending',   placeholder: '2,500', hint: v => `₱${(v * 4).toLocaleString('en-PH')} per month` },
-  Monthly: { desc: 'Set it once, track all month long',     placeholder: '15,000', hint: v => `₱${Math.round(v / 7).toLocaleString('en-PH')} per day` },
+type PeriodConfig = {
+  key: BudgetPeriod;
+  label: string;
+  sub: string;
+  placeholder: string;
+  hint: (v: number) => string;
 };
 
-function BudgetStep({ name, onNext }: { name: string; onNext: (period: BudgetPeriod, amount: number) => void }) {
+const PERIODS: PeriodConfig[] = [
+  {
+    key: 'Daily',
+    label: 'Daily',
+    sub: 'Perfect for strict day-to-day control',
+    placeholder: '500',
+    hint: v => `About ₱${(v * 30).toLocaleString('en-PH')} a month`,
+  },
+  {
+    key: 'Weekly',
+    label: 'Weekly',
+    sub: 'Great for paycheck-based planning',
+    placeholder: '2,500',
+    hint: v => `About ₱${(v * 4).toLocaleString('en-PH')} a month`,
+  },
+  {
+    key: 'Monthly',
+    label: 'Monthly',
+    sub: 'Set it once, track all month long',
+    placeholder: '15,000',
+    hint: v => `About ₱${Math.round(v / 30).toLocaleString('en-PH')} per day`,
+  },
+];
+
+function BudgetStep({
+  name,
+  onNext,
+}: {
+  name: string;
+  onNext: (period: BudgetPeriod, amount: number) => void;
+}) {
   const [period, setPeriod] = useState<BudgetPeriod | null>(null);
   const [amount, setAmount] = useState('');
-  const parsed    = parseFloat(amount.replace(/,/g, ''));
+  const parsed = parseFloat(amount.replace(/,/g, ''));
   const canContinue = period !== null && !isNaN(parsed) && parsed > 0;
-  const config    = period ? PERIOD_CONFIG[period] : null;
+  const cfg = PERIODS.find(p => p.key === period);
 
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{ flex: 1 }}
     >
-      <View style={s.stepWrap}>
-        <View style={s.headingWrap}>
-          <Text style={s.eyebrow}>STEP 1 OF 3</Text>
-          <Text style={s.heading}>How does{'\n'}{name} budget?</Text>
-          <Text style={s.subheading}>Pick what fits your lifestyle. You can change this anytime.</Text>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={s.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        <View style={s.headingBlock}>
+          <Text style={s.heading}>How do you{'\n'}budget?</Text>
+          <Text style={s.sub}>
+            Pick what works for {name}. You can change this anytime.
+          </Text>
         </View>
 
-        {/* Period selector */}
-        <View style={s.periodRow}>
-          {(['Daily', 'Weekly', 'Monthly'] as BudgetPeriod[]).map(p => (
-            <Pressable
-              key={p}
-              onPress={() => { setPeriod(p); setAmount(''); }}
-              style={[s.periodCard, period === p && s.periodCardActive]}
-            >
-              <Text style={[s.periodLabel, period === p && s.periodLabelActive]}>{p}</Text>
-              <Text style={[s.periodDesc, period === p && s.periodDescActive]}>
-                {PERIOD_CONFIG[p].desc}
-              </Text>
-            </Pressable>
-          ))}
+        <View style={s.periodList}>
+          {PERIODS.map(p => {
+            const active = period === p.key;
+            return (
+              <Pressable
+                key={p.key}
+                onPress={() => { setPeriod(p.key); setAmount(''); }}
+                style={[s.periodCard, active && s.periodCardActive]}
+              >
+                {/* Card top row */}
+                <View style={s.periodTop}>
+                  <Text style={[s.periodLabel, active && s.periodLabelActive]}>
+                    {p.label}
+                  </Text>
+                  <View style={[s.periodRadio, active && s.periodRadioActive]}>
+                    {active && <View style={s.periodRadioInner} />}
+                  </View>
+                </View>
+                <Text style={[s.periodSub, active && s.periodSubActive]}>{p.sub}</Text>
+
+                {/* Expanded amount input */}
+                {active && (
+                  <View style={s.periodAmountWrap}>
+                    <View style={s.periodDivider} />
+                    <Text style={s.periodAmountLabel}>{p.key.toUpperCase()} LIMIT</Text>
+                    <View style={s.periodAmountRow}>
+                      <Text style={s.periodPeso}>₱</Text>
+                      <TextInput
+                        style={s.periodAmountInput}
+                        placeholder={p.placeholder}
+                        placeholderTextColor="rgba(0,0,0,0.18)"
+                        value={amount}
+                        onChangeText={t => setAmount(t.replace(/[^0-9.]/g, ''))}
+                        keyboardType="decimal-pad"
+                        autoFocus
+                      />
+                    </View>
+                    {canContinue && cfg && (
+                      <Text style={s.periodHint}>{cfg.hint(parsed)}</Text>
+                    )}
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
         </View>
-
-        {/* Amount input — appears after picking period */}
-        {period && (
-          <View style={s.amountCard}>
-            <Text style={s.amountCardEyebrow}>{period.toUpperCase()} LIMIT</Text>
-            <View style={s.amountRow}>
-              <Text style={s.amountSign}>₱</Text>
-              <TextInput
-                style={s.amountBigInput}
-                placeholder={config!.placeholder}
-                placeholderTextColor={S.textOnDarkSub}
-                value={amount}
-                onChangeText={t => setAmount(t.replace(/[^0-9.]/g, ''))}
-                keyboardType="decimal-pad"
-                autoFocus
-              />
-            </View>
-            {canContinue && (
-              <Text style={s.amountHint}>{config!.hint(parsed)}</Text>
-            )}
-          </View>
-        )}
-
-        <View style={{ flex: 1 }} />
 
         <Pressable
-          style={[s.cta, !canContinue && s.ctaDisabled]}
+          style={[s.cta, !canContinue && s.ctaOff, { marginTop: 8 }]}
           onPress={() => canContinue && onNext(period!, parsed)}
           disabled={!canContinue}
         >
-          <Text style={[s.ctaText, !canContinue && s.ctaTextDisabled]}>Continue</Text>
+          <Text style={[s.ctaLabel, !canContinue && s.ctaLabelOff]}>Continue</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 // ─── Step 3: Notifications ────────────────────────────────────────────────────
 
-const NOTIF_FEATURES = [
-  'Budget warnings before you overspend',
-  'Subscription renewals a day early',
-  'Weekly spending recap every Sunday',
-  'Payday reminder to reset your budget',
+const NOTIFS = [
+  { title: 'Budget alerts',            desc: 'Know when you\'re close to your limit before it\'s too late.' },
+  { title: 'Subscription reminders',   desc: 'Get a heads up a day before any renewal charges.' },
+  { title: 'Weekly recap',             desc: 'A tidy Sunday summary of where your money went.' },
+  { title: 'Payday prompt',            desc: 'Reset and plan right after your salary lands.' },
 ];
 
 function NotifStep({ onNext }: { onNext: (enabled: boolean) => void }) {
   return (
     <View style={s.stepWrap}>
-      {/* Icon */}
-      <View style={s.iconCircleWrap}>
-        <View style={s.iconCircle}>
-          <Text style={s.iconEmoji}>🔔</Text>
-        </View>
+      <View style={s.headingBlock}>
+        <Text style={s.heading}>Know before{'\n'}you overspend.</Text>
+        <Text style={s.sub}>Smart nudges — not spam. Here's what you'll get:</Text>
       </View>
 
-      <View style={s.headingWrap}>
-        <Text style={s.eyebrow}>STEP 2 OF 3</Text>
-        <Text style={s.heading}>Stay on{'\n'}track</Text>
-        <Text style={s.subheading}>
-          Spent sends smart nudges — not spam. Here's what you'd get:
-        </Text>
-      </View>
-
-      <View style={s.featureList}>
-        {NOTIF_FEATURES.map(f => (
-          <View key={f} style={s.featureRow}>
-            <View style={s.featureDot} />
-            <Text style={s.featureText}>{f}</Text>
+      <View style={s.notifList}>
+        {NOTIFS.map(n => (
+          <View key={n.title} style={s.notifRow}>
+            <View style={s.notifBar} />
+            <View style={s.notifBody}>
+              <Text style={s.notifTitle}>{n.title}</Text>
+              <Text style={s.notifDesc}>{n.desc}</Text>
+            </View>
           </View>
         ))}
       </View>
 
       <View style={{ flex: 1 }} />
 
-      <View style={s.twoButtons}>
+      <View style={s.btnStack}>
         <Pressable style={s.cta} onPress={() => onNext(true)}>
-          <Text style={s.ctaText}>Enable notifications</Text>
+          <Text style={s.ctaLabel}>Enable notifications</Text>
         </Pressable>
-        <Pressable style={s.ctaOutline} onPress={() => onNext(false)}>
-          <Text style={s.ctaOutlineText}>Maybe later</Text>
+        <Pressable style={s.ghost} onPress={() => onNext(false)}>
+          <Text style={s.ghostLabel}>Maybe later</Text>
         </Pressable>
       </View>
     </View>
   );
 }
 
-// ─── Step 4: Pro Upsell ───────────────────────────────────────────────────────
+// ─── Step 4: Pro ──────────────────────────────────────────────────────────────
 
-const FREE_FEATURES  = ['Expense logging', '30-day history', '1 account', 'Basic monthly summary'];
-const PRO_FEATURES   = ['Unlimited history', 'Multiple accounts', 'AI weekly insights', 'Subscriptions tracker', 'Per-category budgets', 'Receipt scanning', 'Spending personality'];
+const PRO_FEATURES = [
+  'Unlimited transaction history',
+  'Multiple accounts & wallets',
+  'AI-powered weekly insights',
+  'Subscriptions tracker',
+  'Per-category budgets',
+  'Receipt photo scanning',
+  'Spending personality report',
+];
 
 function ProStep({ onFinish }: { onFinish: (pro: boolean) => void }) {
   return (
-    <View style={s.stepWrap}>
-      <View style={s.headingWrap}>
-        <Text style={s.eyebrow}>STEP 3 OF 3</Text>
-        <Text style={s.heading}>Unlock the{'\n'}full Spent</Text>
-        <Text style={s.subheading}>
-          Start free, upgrade anytime. No pressure.
-        </Text>
-      </View>
-
-      {/* Comparison cards */}
-      <View style={s.planRow}>
-        {/* Free */}
-        <View style={s.planCard}>
-          <Text style={s.planName}>Free</Text>
-          <Text style={s.planPrice}>₱0</Text>
-          <View style={s.planDivider} />
-          {FREE_FEATURES.map(f => (
-            <View key={f} style={s.planFeatureRow}>
-              <Text style={s.planFeatureCheck}>✓</Text>
-              <Text style={s.planFeatureText}>{f}</Text>
-            </View>
-          ))}
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={s.scrollContent}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        <View style={s.headingBlock}>
+          <Text style={s.heading}>Unlock{'\n'}everything.</Text>
+          <Text style={s.sub}>No pressure — but here's what you're missing on Free.</Text>
         </View>
 
-        {/* Pro */}
-        <View style={[s.planCard, s.planCardPro]}>
-          <View style={s.proBadge}>
-            <Text style={s.proBadgeText}>POPULAR</Text>
-          </View>
-          <Text style={[s.planName, s.planNamePro]}>Pro</Text>
-          <View style={s.proPriceRow}>
-            <Text style={s.planPrice}>₱149</Text>
-            <Text style={s.planPricePer}>/mo</Text>
-          </View>
-          <View style={[s.planDivider, { backgroundColor: 'rgba(255,255,255,0.15)' }]} />
-          {PRO_FEATURES.map(f => (
-            <View key={f} style={s.planFeatureRow}>
-              <Text style={[s.planFeatureCheck, { color: S.orangeBright }]}>✓</Text>
-              <Text style={[s.planFeatureText, { color: S.textOnDark }]}>{f}</Text>
+        {/* Pro card */}
+        <View style={s.proCard}>
+          <View style={s.proCardTop}>
+            <View>
+              <View style={s.proBadge}>
+                <Text style={s.proBadgeText}>MOST POPULAR</Text>
+              </View>
+              <Text style={s.proName}>Pro</Text>
             </View>
-          ))}
-          <Text style={s.proAlt}>or ₱999/yr · ₱2,499 lifetime</Text>
-        </View>
-      </View>
+            <View style={s.proPriceWrap}>
+              <View style={s.proPriceRow}>
+                <Text style={s.proPeso}>₱</Text>
+                <Text style={s.proPrice}>149</Text>
+              </View>
+              <Text style={s.proPriceSub}>/month</Text>
+            </View>
+          </View>
 
-      <View style={s.twoButtons}>
-        <Pressable style={s.cta} onPress={() => onFinish(true)}>
-          <Text style={s.ctaText}>Go Pro — ₱149/mo</Text>
-        </Pressable>
-        <Pressable style={s.ctaOutline} onPress={() => onFinish(false)}>
-          <Text style={s.ctaOutlineText}>Start with Free</Text>
-        </Pressable>
-      </View>
+          <View style={s.proSep} />
+
+          <View style={s.proFeatures}>
+            {PRO_FEATURES.map(f => (
+              <View key={f} style={s.proFeatureRow}>
+                <View style={s.proFeatureDot} />
+                <Text style={s.proFeatureText}>{f}</Text>
+              </View>
+            ))}
+          </View>
+
+          <Text style={s.proAlt}>or ₱999/yr  ·  ₱2,499 lifetime</Text>
+        </View>
+
+        {/* Free note */}
+        <View style={s.freeNote}>
+          <Text style={s.freeNoteLabel}>Free plan</Text>
+          <Text style={s.freeNoteText}>
+            30-day history  ·  1 account  ·  Basic monthly summary
+          </Text>
+        </View>
+
+        {/* CTAs */}
+        <View style={s.btnStack}>
+          <Pressable style={s.cta} onPress={() => onFinish(true)}>
+            <Text style={s.ctaLabel}>Go Pro — ₱149/mo</Text>
+          </Pressable>
+          <Pressable style={s.ghost} onPress={() => onFinish(false)}>
+            <Text style={s.ghostLabel}>Start with Free</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
     </View>
   );
 }
 
-// ─── Screen ───────────────────────────────────────────────────────────────────
-
-const TOTAL_STEPS = 4;
+// ─── Root Screen ──────────────────────────────────────────────────────────────
 
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
@@ -315,36 +369,40 @@ export default function OnboardingScreen() {
   const goBack = () => setStep(i => Math.max(i - 1, 0));
 
   const handleFinish = () => {
-    // TODO: persist name, period, budget, notif preference
+    // TODO: persist name, period, budget, notif preference to store / Supabase
     router.replace('/(tabs)');
   };
 
   return (
-    <View style={[s.root, { paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 24) }]}>
-      {/* Top bar */}
+    <View style={[s.root, { paddingTop: insets.top }]}>
+      {/* Full-width progress bar — flush to top */}
+      <ProgressBar step={step} />
+
+      {/* Top navigation */}
       <View style={s.topBar}>
-        {step > 0 ? (
-          <Pressable onPress={goBack} hitSlop={12}>
-            <Text style={s.backText}>‹ Back</Text>
-          </Pressable>
-        ) : (
-          <View style={{ width: 48 }} />
-        )}
+        <Pressable
+          onPress={goBack}
+          hitSlop={16}
+          style={[s.navBtn, step === 0 && s.navBtnHidden]}
+          disabled={step === 0}
+        >
+          <Text style={s.backLabel}>Back</Text>
+        </Pressable>
 
-        <ProgressDots total={TOTAL_STEPS} current={step} />
+        <Text style={s.stepCounter}>{step + 1} of {TOTAL_STEPS}</Text>
 
-        {/* Skip (steps 1-2 only) */}
-        {step > 0 && step < 3 ? (
-          <Pressable onPress={goNext} hitSlop={12}>
-            <Text style={s.skipText}>Skip</Text>
-          </Pressable>
-        ) : (
-          <View style={{ width: 48 }} />
-        )}
+        <Pressable
+          onPress={goNext}
+          hitSlop={16}
+          style={[s.navBtn, s.navBtnRight, (step === 0 || step >= 3) && s.navBtnHidden]}
+          disabled={step === 0 || step >= 3}
+        >
+          <Text style={s.skipLabel}>Skip</Text>
+        </Pressable>
       </View>
 
       {/* Step content */}
-      <View style={s.content}>
+      <View style={[s.content, { paddingBottom: Math.max(insets.bottom, 32) }]}>
         {step === 0 && (
           <NameStep onNext={n => { setName(n); goNext(); }} />
         )}
@@ -372,359 +430,413 @@ const s = StyleSheet.create({
     flex: 1,
     backgroundColor: S.bgPage,
   },
+
+  // Top bar
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 24,
-    paddingVertical: 12,
+    paddingTop: 14,
+    paddingBottom: 6,
   },
-  backText: {
+  navBtn: {
+    width: 52,
+  },
+  navBtnRight: {
+    alignItems: 'flex-end',
+  },
+  navBtnHidden: {
+    opacity: 0,
+    pointerEvents: 'none',
+  },
+  backLabel: {
     fontSize: 16,
+    fontWeight: '500',
     color: S.textSub,
-    fontWeight: '500',
-    width: 48,
   },
-  skipText: {
+  skipLabel: {
     fontSize: 14,
-    color: S.textMuted,
     fontWeight: '500',
-    width: 48,
-    textAlign: 'right',
+    color: S.textMuted,
   },
+  stepCounter: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: S.textMuted,
+    letterSpacing: 0.3,
+  },
+
   content: {
     flex: 1,
     paddingHorizontal: 24,
   },
 
-  // Step wrapper
+  // Step wrapper (for non-scroll steps)
   stepWrap: {
     flex: 1,
-    paddingTop: 8,
+    paddingTop: 16,
     paddingBottom: 8,
-    gap: 20,
+    gap: 32,
   },
 
-  // Logo (step 1)
-  logoWrap: {
+  // Scroll content (for scroll steps)
+  scrollContent: {
+    paddingTop: 16,
+    paddingBottom: 16,
+    gap: 28,
+  },
+
+  // ─── Step 1: Name ───────────────────────────────────────────────────
+
+  logoRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  logoBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+  logoMark: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     backgroundColor: S.bgDark,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logoLetter: {
-    fontSize: 22,
+  logoMarkText: {
+    fontSize: 20,
     fontWeight: '800',
     color: S.textOnDark,
     letterSpacing: -0.5,
   },
-  logoWordmark: {
-    fontSize: 22,
+  logoName: {
+    fontSize: 20,
     fontWeight: '800',
     color: S.text,
     letterSpacing: -0.8,
   },
 
-  // Headings
-  eyebrow: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: S.orange,
-    textTransform: 'uppercase',
-  },
-  headingWrap: {
-    gap: 8,
+  headingBlock: {
+    gap: 10,
   },
   heading: {
-    fontSize: 38,
+    fontSize: 44,
     fontWeight: '800',
     color: S.text,
-    letterSpacing: -1,
-    lineHeight: 44,
+    letterSpacing: -1.8,
+    lineHeight: 50,
   },
-  subheading: {
+  sub: {
     fontSize: 15,
     color: S.textSub,
-    lineHeight: 23,
+    lineHeight: 24,
     fontWeight: '400',
   },
 
-  // Name input
-  nameInputWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: S.bgSurface,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: S.border,
-    paddingHorizontal: 20,
-    paddingVertical: 18,
+  nameBlock: {
+    marginTop: 8,
+    gap: 12,
   },
   nameInput: {
-    flex: 1,
-    fontSize: 26,
+    fontSize: 36,
     fontWeight: '700',
     color: S.text,
-    letterSpacing: -0.5,
+    letterSpacing: -1,
     padding: 0,
+    paddingBottom: 16,
   },
-  nameCheck: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  nameLine: {
+    height: 2,
+    backgroundColor: S.border,
+    borderRadius: 1,
+  },
+  nameLineActive: {
     backgroundColor: S.orange,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  nameCheckText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
+  nameHint: {
+    fontSize: 14,
+    color: S.orange,
+    fontWeight: '500',
   },
 
-  // Period selector
-  periodRow: {
-    gap: 10,
+  // ─── Step 2: Budget ─────────────────────────────────────────────────
+
+  periodList: {
+    gap: 12,
   },
   periodCard: {
     backgroundColor: S.bgSurface,
-    borderRadius: 16,
+    borderRadius: 20,
     borderWidth: 1.5,
     borderColor: S.border,
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    gap: 4,
+    padding: 20,
+    ...S.shadowSm,
   },
   periodCardActive: {
     borderColor: S.orange,
-    backgroundColor: S.orangeSoft,
+  },
+  periodTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 5,
   },
   periodLabel: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: S.text,
-    letterSpacing: -0.2,
-  },
-  periodLabelActive: {
-    color: S.orange,
-  },
-  periodDesc: {
-    fontSize: 13,
-    color: S.textMuted,
-    fontWeight: '400',
-  },
-  periodDescActive: {
-    color: S.orange,
-    opacity: 0.75,
-  },
-
-  // Amount card
-  amountCard: {
-    backgroundColor: S.bgDark,
-    borderRadius: S.radiusXl,
-    padding: 22,
-    gap: 8,
-  },
-  amountCardEyebrow: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: S.textOnDarkSub,
-    textTransform: 'uppercase',
-  },
-  amountRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
-  },
-  amountSign: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: S.textOnDarkSub,
-    lineHeight: 52,
-  },
-  amountBigInput: {
-    flex: 1,
-    fontSize: 48,
-    fontWeight: '800',
-    color: S.textOnDark,
-    letterSpacing: -2,
-    padding: 0,
-  },
-  amountHint: {
-    fontSize: 13,
-    color: S.textOnDarkSub,
-    fontWeight: '400',
-  },
-
-  // Notification step
-  iconCircleWrap: {
-    alignItems: 'flex-start',
-    marginTop: 8,
-  },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: S.orangeSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconEmoji: {
-    fontSize: 30,
-  },
-  featureList: {
-    gap: 14,
-  },
-  featureRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 14,
-  },
-  featureDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: S.orange,
-    marginTop: 7,
-    flexShrink: 0,
-  },
-  featureText: {
-    flex: 1,
-    fontSize: 15,
-    color: S.text,
-    fontWeight: '500',
-    lineHeight: 22,
-  },
-
-  // Pro step
-  planRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  planCard: {
-    flex: 1,
-    backgroundColor: S.bgSurface,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: S.border,
-    padding: 16,
-    gap: 8,
-  },
-  planCardPro: {
-    backgroundColor: S.bgDark,
-    borderColor: S.bgDark,
-  },
-  proBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: S.orange,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    marginBottom: -2,
-  },
-  proBadgeText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 1,
-  },
-  planName: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
     color: S.text,
     letterSpacing: -0.3,
   },
-  planNamePro: {
-    color: S.textOnDark,
+  periodLabelActive: {
+    color: S.orange,
   },
-  planPrice: {
-    fontSize: 26,
+  periodRadio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: S.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  periodRadioActive: {
+    borderColor: S.orange,
+  },
+  periodRadioInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: S.orange,
+  },
+  periodSub: {
+    fontSize: 13,
+    color: S.textMuted,
+    fontWeight: '400',
+  },
+  periodSubActive: {
+    color: S.textSub,
+  },
+  periodAmountWrap: {
+    marginTop: 16,
+    gap: 10,
+  },
+  periodDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: S.border,
+    marginBottom: 4,
+  },
+  periodAmountLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    color: S.textMuted,
+  },
+  periodAmountRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+  },
+  periodPeso: {
+    fontSize: 28,
+    fontWeight: '600',
+    color: S.textSub,
+    lineHeight: 56,
+  },
+  periodAmountInput: {
+    flex: 1,
+    fontSize: 52,
     fontWeight: '800',
     color: S.text,
+    letterSpacing: -2,
+    padding: 0,
+  },
+  periodHint: {
+    fontSize: 13,
+    color: S.textSub,
+    fontWeight: '400',
+  },
+
+  // ─── Step 3: Notifications ──────────────────────────────────────────
+
+  notifList: {
+    gap: 0,
+  },
+  notifRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 16,
+    paddingVertical: 18,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: S.border,
+  },
+  notifBar: {
+    width: 3,
+    borderRadius: 2,
+    backgroundColor: S.orange,
+    minHeight: 40,
+  },
+  notifBody: {
+    flex: 1,
+    gap: 4,
+  },
+  notifTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: S.text,
+    letterSpacing: -0.2,
+  },
+  notifDesc: {
+    fontSize: 13,
+    color: S.textSub,
+    lineHeight: 20,
+    fontWeight: '400',
+  },
+
+  // ─── Step 4: Pro ────────────────────────────────────────────────────
+
+  proCard: {
+    backgroundColor: S.bgDark,
+    borderRadius: 24,
+    padding: 24,
+    gap: 14,
+  },
+  proCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  proBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 10,
+  },
+  proBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: S.textOnDark,
+    letterSpacing: 1.5,
+  },
+  proName: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: S.textOnDark,
     letterSpacing: -0.8,
+  },
+  proPriceWrap: {
+    alignItems: 'flex-end',
+    paddingTop: 6,
   },
   proPriceRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 2,
+    alignItems: 'flex-start',
+    gap: 1,
   },
-  planPricePer: {
+  proPeso: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: S.textOnDark,
+    marginTop: 4,
+  },
+  proPrice: {
+    fontSize: 38,
+    fontWeight: '800',
+    color: S.textOnDark,
+    letterSpacing: -1.5,
+    lineHeight: 42,
+  },
+  proPriceSub: {
     fontSize: 13,
     color: S.textOnDarkSub,
-    fontWeight: '500',
-  },
-  planDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: S.border,
-  },
-  planFeatureRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 6,
-  },
-  planFeatureCheck: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: S.orange,
-    marginTop: 1,
-    width: 14,
-  },
-  planFeatureText: {
-    flex: 1,
-    fontSize: 12,
-    color: S.textSub,
     fontWeight: '400',
-    lineHeight: 18,
+    textAlign: 'right',
+  },
+  proSep: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  proFeatures: {
+    gap: 10,
+  },
+  proFeatureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  proFeatureDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.45)',
+  },
+  proFeatureText: {
+    fontSize: 14,
+    color: S.textOnDark,
+    fontWeight: '500',
+    letterSpacing: -0.1,
   },
   proAlt: {
-    fontSize: 10,
+    fontSize: 11,
     color: S.textOnDarkSub,
     fontWeight: '400',
-    marginTop: 4,
     textAlign: 'center',
+    marginTop: 2,
   },
 
-  // CTAs
-  twoButtons: {
+  freeNote: {
+    paddingHorizontal: 4,
+    gap: 6,
+  },
+  freeNoteLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: S.textMuted,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+  freeNoteText: {
+    fontSize: 14,
+    color: S.textSub,
+    fontWeight: '400',
+    lineHeight: 22,
+  },
+
+  // ─── Shared CTAs ────────────────────────────────────────────────────
+
+  btnStack: {
     gap: 10,
+    paddingBottom: 4,
   },
   cta: {
     backgroundColor: S.orange,
     borderRadius: 999,
-    paddingVertical: 17,
+    paddingVertical: 18,
     alignItems: 'center',
+    ...S.shadowSm,
   },
-  ctaDisabled: {
+  ctaOff: {
     backgroundColor: S.border,
+    shadowOpacity: 0,
+    elevation: 0,
   },
-  ctaText: {
+  ctaLabel: {
     fontSize: 16,
     fontWeight: '700',
     color: '#FFFFFF',
-    letterSpacing: 0.1,
+    letterSpacing: 0.2,
   },
-  ctaTextDisabled: {
+  ctaLabelOff: {
     color: S.textMuted,
   },
-  ctaOutline: {
+  ghost: {
     borderRadius: 999,
     paddingVertical: 17,
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: S.border,
   },
-  ctaOutlineText: {
-    fontSize: 16,
-    fontWeight: '600',
+  ghostLabel: {
+    fontSize: 15,
+    fontWeight: '500',
     color: S.textSub,
   },
 });
