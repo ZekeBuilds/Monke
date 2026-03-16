@@ -19,6 +19,7 @@ import Animated, {
   withSequence,
   Easing,
   cancelAnimation,
+  FadeIn,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -27,72 +28,12 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S } from '@/constants/theme';
+import { parseEntry } from '@/lib/ai/parse-entry';
+import { saveTransaction } from '@/lib/storage/transactions';
+import { useAccountStore } from '@/stores/account-store';
+import type { ParsedEntry, InputMode } from '@/types';
 
 const SCREEN = Dimensions.get('window');
-
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-type InputMode = 'text' | 'voice' | 'receipt';
-type ParseResult = { merchant: string; category: string; color: string; amount: number } | null;
-
-// ─── Data ─────────────────────────────────────────────────────────────────────
-
-const MERCHANT_MAP: Record<string, { merchant: string; category: string; color: string }> = {
-  starbucks: { merchant: 'Starbucks',      category: 'Coffee',         color: S.dotAmber  },
-  sbux:      { merchant: 'Starbucks',      category: 'Coffee',         color: S.dotAmber  },
-  coffee:    { merchant: 'Coffee',         category: 'Coffee',         color: S.dotAmber  },
-  jollibee:  { merchant: 'Jollibee',       category: 'Food & Dining',  color: S.dotRed    },
-  mcdo:      { merchant: "McDonald's",     category: 'Food & Dining',  color: S.dotRed    },
-  mcdonalds: { merchant: "McDonald's",     category: 'Food & Dining',  color: S.dotRed    },
-  kfc:       { merchant: 'KFC',            category: 'Food & Dining',  color: S.dotRed    },
-  chowking:  { merchant: 'Chowking',       category: 'Food & Dining',  color: S.dotRed    },
-  mang:      { merchant: 'Mang Inasal',    category: 'Food & Dining',  color: S.dotRed    },
-  grab:      { merchant: 'Grab',           category: 'Transport',      color: S.dotBlue   },
-  angkas:    { merchant: 'Angkas',         category: 'Transport',      color: S.dotBlue   },
-  lrt:       { merchant: 'LRT',            category: 'Transport',      color: S.dotBlue   },
-  mrt:       { merchant: 'MRT',            category: 'Transport',      color: S.dotBlue   },
-  sm:        { merchant: 'SM Supermarket', category: 'Groceries',      color: S.dotGreen  },
-  puregold:  { merchant: 'Puregold',       category: 'Groceries',      color: S.dotGreen  },
-  robinsons: { merchant: 'Robinsons',      category: 'Groceries',      color: S.dotGreen  },
-  lazada:    { merchant: 'Lazada',         category: 'Shopping',       color: S.dotPurple },
-  shopee:    { merchant: 'Shopee',         category: 'Shopping',       color: S.dotPurple },
-  netflix:   { merchant: 'Netflix',        category: 'Subscriptions',  color: S.dotRed    },
-  spotify:   { merchant: 'Spotify',        category: 'Subscriptions',  color: S.dotGreen  },
-  meralco:   { merchant: 'Meralco',        category: 'Bills',          color: S.dotAmber  },
-  maynilad:  { merchant: 'Maynilad',       category: 'Bills',          color: S.dotBlue   },
-};
-
-const ACCOUNTS = [
-  { id: 'cash',  label: 'Cash'  },
-  { id: 'gcash', label: 'GCash' },
-  { id: 'maya',  label: 'Maya'  },
-  { id: 'bdo',   label: 'BDO'   },
-];
-
-
-// ─── Parser ───────────────────────────────────────────────────────────────────
-
-function parseEntry(text: string): ParseResult {
-  const lower = text.toLowerCase().trim();
-  if (!lower) return null;
-  const amountMatch = lower.match(/\d+(\.\d{1,2})?/);
-  if (!amountMatch) return null;
-  const amount = parseFloat(amountMatch[0]);
-  if (amount <= 0) return null;
-  for (const key of Object.keys(MERCHANT_MAP)) {
-    if (lower.includes(key)) return { ...MERCHANT_MAP[key], amount };
-  }
-  const firstWord = lower.split(/\s+/)[0];
-  if (firstWord && firstWord.length > 1) {
-    return {
-      merchant: firstWord.charAt(0).toUpperCase() + firstWord.slice(1),
-      category: 'Other',
-      color: S.dotGray,
-      amount,
-    };
-  }
-  return null;
-}
 
 // ─── Receipt Scanner ──────────────────────────────────────────────────────────
 
@@ -332,11 +273,31 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
 
 export default function ModalScreen() {
   const insets = useSafeAreaInsets();
-  const [visible, setVisible] = useState(true);
-  const [mode, setMode] = useState<InputMode>('text');
-  const [text, setText] = useState('');
-  const [accountIdx, setAccountIdx] = useState(0);
-  const parsed = parseEntry(text);
+  const [visible, setVisible]             = useState(true);
+  const [mode, setMode]                   = useState<InputMode>('text');
+  const [text, setText]                   = useState('');
+  const [parsedEntries, setParsedEntries] = useState<ParsedEntry[]>([]);
+  const [selectedAccountId, setSelectedAccountId] = useState<string | undefined>();
+
+  const accounts      = useAccountStore((s) => s.accounts);
+  const defaultAccount = useAccountStore((s) => s.getDefault());
+
+  // Set default account once loaded
+  useEffect(() => {
+    if (defaultAccount && !selectedAccountId) {
+      setSelectedAccountId(defaultAccount.id);
+    }
+  }, [defaultAccount?.id]);
+
+  // Debounced async parsing — 300ms after user stops typing
+  useEffect(() => {
+    if (!text.trim()) { setParsedEntries([]); return; }
+    const timer = setTimeout(async () => {
+      const results = await parseEntry(text, { accountId: selectedAccountId });
+      setParsedEntries(results);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [text, selectedAccountId]);
 
   const handleClose = useCallback(() => {
     setVisible(false);
@@ -344,10 +305,26 @@ export default function ModalScreen() {
   }, []);
 
   const handleLog = useCallback(async () => {
-    if (!parsed) return;
+    if (parsedEntries.length === 0) return;
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    for (const entry of parsedEntries) {
+      saveTransaction({
+        rawText:   text,
+        merchant:  entry.merchant,
+        category:  entry.category,
+        amount:    entry.amount,
+        quantity:  entry.quantity,
+        type:      entry.type,
+        accountId: entry.accountId ?? selectedAccountId ?? '',
+        date:      entry.date,
+        status:    'parsed',
+        parseTier: entry.parseTier,
+        notes:     '',
+        color:     entry.color,
+      });
+    }
     handleClose();
-  }, [parsed, handleClose]);
+  }, [parsedEntries, text, selectedAccountId, handleClose]);
 
   const handleVoiceResult = useCallback((result: string) => {
     setText(result);
@@ -359,7 +336,9 @@ export default function ModalScreen() {
     setMode('text');
   }, []);
 
-  const isLogging = mode === 'text' && !!parsed;
+  const first      = parsedEntries[0];
+  const multiCount = parsedEntries.length;
+  const isLogging  = mode === 'text' && parsedEntries.length > 0;
 
   return (
     <View style={styles.root}>
@@ -428,19 +407,27 @@ export default function ModalScreen() {
                     />
 
 
-                    {parsed ? (
+                    {first ? (
                       <Animated.View entering={FadeIn.duration(200)} style={styles.preview}>
-                        <Text style={styles.previewLabel}>AI PREVIEW</Text>
+                        <Text style={styles.previewLabel}>
+                          {multiCount > 1 ? `${multiCount} ENTRIES DETECTED` : 'PREVIEW'}
+                        </Text>
                         <View style={styles.previewRow}>
-                          <Text style={styles.previewMerchant}>{parsed.merchant}</Text>
+                          <Text style={styles.previewMerchant}>
+                            {multiCount > 1
+                              ? parsedEntries.map((e) => e.merchant).join(', ')
+                              : first.merchant}
+                          </Text>
                           <View style={styles.previewRight}>
-                            <View style={[styles.catBadge, { backgroundColor: parsed.color + '22' }]}>
-                              <Text style={[styles.catBadgeText, { color: parsed.color }]}>
-                                {parsed.category}
-                              </Text>
-                            </View>
+                            {multiCount === 1 && (
+                              <View style={[styles.catBadge, { backgroundColor: first.color + '22' }]}>
+                                <Text style={[styles.catBadgeText, { color: first.color }]}>
+                                  {first.category}
+                                </Text>
+                              </View>
+                            )}
                             <Text style={styles.previewAmount}>
-                              ₱{parsed.amount.toLocaleString('en-PH')}
+                              ₱{parsedEntries.reduce((s, e) => s + e.amount, 0).toLocaleString('en-PH')}
                             </Text>
                           </View>
                         </View>
@@ -464,14 +451,14 @@ export default function ModalScreen() {
                   contentContainerStyle={styles.accountChips}
                   keyboardShouldPersistTaps="always"
                 >
-                  {ACCOUNTS.map((a, i) => (
+                  {accounts.map((a) => (
                     <Pressable
                       key={a.id}
-                      style={[styles.accountChip, accountIdx === i && styles.accountChipActive]}
-                      onPress={() => setAccountIdx(i)}
+                      style={[styles.accountChip, selectedAccountId === a.id && styles.accountChipActive]}
+                      onPress={() => setSelectedAccountId(a.id)}
                     >
-                      <Text style={[styles.accountChipText, accountIdx === i && styles.accountChipTextActive]}>
-                        {a.label}
+                      <Text style={[styles.accountChipText, selectedAccountId === a.id && styles.accountChipTextActive]}>
+                        {a.name}
                       </Text>
                     </Pressable>
                   ))}
@@ -488,7 +475,7 @@ export default function ModalScreen() {
                   disabled={!isLogging}
                 >
                   <Text style={[styles.logBtnText, !isLogging && styles.logBtnTextDisabled]}>
-                    Log expense
+                    {first?.type === 'income' ? 'Log income' : multiCount > 1 ? `Log ${multiCount} entries` : 'Log expense'}
                   </Text>
                   <Ionicons
                     name="arrow-up"
