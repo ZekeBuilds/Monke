@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ONBOARDING_KEY } from './_layout';
 import { S } from '@/constants/theme';
 
 type BudgetPeriod = 'Daily' | 'Weekly' | 'Monthly';
@@ -368,8 +370,9 @@ export default function OnboardingScreen() {
   const goNext = () => setStep(i => i + 1);
   const goBack = () => setStep(i => Math.max(i - 1, 0));
 
-  const handleFinish = () => {
-    // TODO: persist name, period, budget, notif preference to store / Supabase
+  const handleFinish = async () => {
+    // TODO: persist name, period, budget, notif preference to store / Convex
+    await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
     router.replace('/(tabs)');
   };
 

@@ -389,6 +389,12 @@ export default function AccountsScreen() {
             </View>
           </Pressable>
         </View>
+
+        {accounts.length === 0 && (
+          <View style={styles.emptyHint}>
+            <Text style={styles.emptyHintText}>Add your first account to get started — GCash, cash, bank, anything.</Text>
+          </View>
+        )}
       </ScrollView>
 
       <AddAccountSheet
@@ -816,5 +822,18 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
     color: S.textMuted,
+  },
+
+  // Empty hint
+  emptyHint: {
+    paddingHorizontal: 8,
+    paddingTop: 4,
+  },
+  emptyHintText: {
+    fontSize: 13,
+    color: S.textMuted,
+    fontWeight: '400',
+    lineHeight: 20,
+    textAlign: 'center',
   },
 });

@@ -1,16 +1,19 @@
-# SPENT — Claude Code Guide
+# MONKE — Claude Code Guide
 
 > Notes-first expense tracker for Filipinos, powered by AI.
-> App name: **Spent** | Repo/project folder: **Fourplay**
+> App name: **Monke** | Repo/project folder: **Fourplay**
 
 ---
 
 ## Project Overview
 
-Spent is a mobile expense tracker (iOS + Android) built with Expo/React Native. The core UX is a
+Monke is a mobile expense tracker (iOS + Android) built with Expo/React Native. The core UX is a
 notes-style input — users type naturally ("jollibee 150, grab 90") and AI parses everything
 invisibly. Built specifically for Filipino context: GCash/Maya, Tagalog-English mixed input, local
 merchants, paycheck-based budgeting.
+
+**Architecture: Local-first.** No sign-in required. Data lives on-device in MMKV.
+Auth is optional — only needed when a user upgrades to Pro (for purchase verification + cross-device sync).
 
 **Pricing:** Free tier + Pro at ₱149/month | ₱999/year | ₱2,499 lifetime (launch only)
 
@@ -23,11 +26,11 @@ merchants, paycheck-based budgeting.
 | Framework | Expo SDK 54 + React Native 0.81.5 | New Architecture enabled |
 | Routing | Expo Router v6 | File-based, typed routes |
 | Language | TypeScript | Strict mode |
-| Styling | NativeWind v4 (Tailwind for RN) | To be installed |
+| Styling | StyleSheet (current) → NativeWind v4 later | Tailwind for RN |
 | State | Zustand | To be installed |
-| Backend | Convex | Real-time DB + Actions (server-side) + File Storage |
-| Auth | Clerk | To be installed — handles auth for Convex |
-| Local storage | react-native-mmkv | To be installed — fast key-value, offline cache |
+| Primary storage | react-native-mmkv | Fast key-value — main data store for all local users |
+| Sync backend | Convex | Only for Pro/signed-in users — real-time DB + Actions |
+| Auth | Clerk | Optional — only triggered on Pro upgrade or sync request |
 | AI (dev) | Google Gemini Flash | Free tier, zero cost during development |
 | AI (prod parsing) | GPT-4o mini | Fast, cheap, structured extraction |
 | AI (complex) | Claude (Anthropic SDK) | Conversational assistant, personality analysis |
@@ -35,21 +38,43 @@ merchants, paycheck-based budgeting.
 | Subscriptions | RevenueCat SDK | To be installed — handles iOS + Android billing |
 | Animations | react-native-reanimated v4 | Already installed |
 | Gestures | react-native-gesture-handler | Already installed |
-| Receipt scan | expo-camera | To be installed |
-| Voice input | expo-av + expo-speech | To be installed |
+| Receipt scan | expo-camera | Already installed |
+| Voice input | expo-audio | Already installed |
 | Fuzzy matching | fuse.js | To be installed |
 | Date utilities | dayjs | To be installed |
 | Icons | @expo/vector-icons | Already installed |
+| iOS Widget | react-native-widgetkit + App Groups | Requires EAS dev build |
+
+---
+
+## Data Architecture
+
+### Local-first flow (all users)
+```
+User logs expense
+    │
+    ▼
+MMKV (on-device) ← primary source of truth for free users
+    │
+    ▼ (if Pro + signed in)
+Convex sync (background, auto)
+```
+
+### Auth trigger points
+- User taps "Go Pro" → RevenueCat purchase → Clerk sign-in prompt → local data migrates to Convex
+- User taps "Sync across devices" in settings → same flow
+- No sign-in anywhere else in the app
 
 ---
 
 ## Planned Packages to Install
 
 ```bash
-# Core
-npx expo install nativewind tailwindcss zustand react-native-mmkv
+# State + Storage
+npm install zustand
+npx expo install react-native-mmkv
 
-# Backend + Auth
+# Backend + Auth (Pro/sync only)
 npm install convex @clerk/clerk-expo
 
 # AI
@@ -58,14 +83,11 @@ npm install @anthropic-ai/sdk openai @google/generative-ai
 # Subscriptions
 npx expo install react-native-purchases
 
-# Media
-npx expo install expo-camera expo-av expo-speech expo-image-picker
-
 # Utilities
 npm install fuse.js dayjs
 
-# RevenueCat
-npx expo install react-native-purchases
+# iOS Widget (requires EAS dev build)
+npm install react-native-widgetkit
 ```
 
 ---
@@ -75,146 +97,114 @@ npx expo install react-native-purchases
 ```
 Fourplay/
 ├── app/                          # Expo Router — all screens live here
-│   ├── _layout.tsx               # Root layout (fonts, splash, auth gate)
-│   ├── (auth)/                   # Unauthenticated screens
-│   │   ├── _layout.tsx
-│   │   ├── sign-in.tsx
-│   │   ├── sign-up.tsx
-│   │   └── onboarding.tsx        # Payday setup, first budget, first account
-│   └── (app)/                    # Authenticated screens
-│       ├── _layout.tsx           # Bottom tab navigator
-│       ├── (tabs)/
-│       │   ├── _layout.tsx       # Tab bar config
-│       │   ├── index.tsx         # Dashboard (Home) — Safe to Spend hero
-│       │   ├── accounts.tsx      # Accounts & wallets
-│       │   ├── budgets.tsx       # Per-category budgets
-│       │   ├── insights.tsx      # Weekly recap, personality, analytics
-│       │   └── settings.tsx      # Profile, plan, preferences
-│       ├── log.tsx               # Logging modal — opened by the + FAB
+│   ├── _layout.tsx               # Root layout (splash, onboarding gate)
+│   ├── onboarding.tsx            # 4-step onboarding (name, budget, notifs, pro upsell)
+│   ├── modal.tsx                 # Log expense/income modal (+  FAB)
+│   ├── settings.tsx              # Profile, plan, preferences
+│   ├── history.tsx               # Full transaction history with search + edit
+│   └── (tabs)/
+│       ├── _layout.tsx           # Tab bar config
+│       ├── index.tsx             # Dashboard — Safe to Spend hero
+│       ├── accounts.tsx          # Accounts & wallets
+│       ├── budgets.tsx           # Per-category budgets
+│       ├── insights.tsx          # Weekly recap, personality, analytics
 │       ├── subscriptions.tsx     # Subscriptions tracker
-│       ├── goals.tsx             # Savings goals
-│       ├── ai-chat.tsx           # Conversational AI assistant (Pro)
-│       ├── transaction/
-│       │   └── [id].tsx          # Transaction detail / edit
-│       └── account/
-│           └── [id].tsx          # Account detail / history
+│       └── settings.tsx          # Profile, plan, preferences
 │
 ├── components/                   # Reusable UI components
 │   ├── ui/                       # Primitives (Button, Card, Input, Badge, etc.)
-│   ├── dashboard/                # Dashboard-specific components
-│   │   ├── hero-card.tsx         # Safe to Spend + budget ring
-│   │   ├── insight-nudge.tsx     # Daily AI insight card
-│   │   └── recent-feed.tsx       # Last 5 transactions
-│   ├── logging/                  # Logging modal components
-│   │   ├── text-input.tsx        # Notes-style text field
-│   │   ├── voice-input.tsx       # Mic button + transcription
-│   │   ├── receipt-scanner.tsx   # Camera + OCR
-│   │   └── ai-preview.tsx        # Parsed result preview before confirming
-│   ├── transactions/
-│   │   └── transaction-row.tsx
-│   ├── budgets/
-│   │   └── budget-progress-bar.tsx
-│   ├── subscriptions/
-│   │   └── subscription-row.tsx
-│   ├── insights/
-│   │   ├── weekly-recap-card.tsx  # Screenshot-worthy shareable card
-│   │   ├── personality-card.tsx
-│   │   └── spending-chart.tsx
-│   └── shared/
-│       ├── pill-navbar.tsx        # Floating bottom nav with centered +
-│       ├── pro-gate.tsx           # Paywall wrapper for Pro features
-│       └── pending-indicator.tsx  # Offline "pending" badge
+│   ├── shared/
+│   │   ├── floating-tab-bar.tsx  # Floating bottom nav with centered +
+│   │   ├── pro-gate.tsx          # Paywall wrapper for Pro features
+│   │   └── pending-indicator.tsx # Offline "pending" badge
 │
 ├── lib/                          # Core business logic — no UI
 │   ├── ai/
-│   │   ├── index.ts              # Model-agnostic wrapper (swap providers here)
+│   │   ├── index.ts              # Model-agnostic wrapper
 │   │   ├── parse-entry.ts        # Main entry parsing orchestrator
 │   │   ├── providers/
-│   │   │   ├── gemini.ts         # Gemini Flash (dev)
-│   │   │   ├── openai.ts         # GPT-4o mini (prod parsing)
-│   │   │   └── claude.ts         # Claude (conversational + personality)
+│   │   │   ├── gemini.ts
+│   │   │   ├── openai.ts
+│   │   │   └── claude.ts
 │   │   └── prompts/
-│   │       ├── parse-expense.ts  # Structured extraction prompt
-│   │       └── chat-assistant.ts # Conversational AI system prompt
+│   │       ├── parse-expense.ts
+│   │       └── chat-assistant.ts
 │   ├── parsers/
-│   │   ├── tier1-local.ts        # Local rule-based parser (no API, ~50-60% coverage)
-│   │   ├── tier2-cache.ts        # Global + personal cache lookup
-│   │   └── tier3-ai.ts           # AI fallback (Tier 3 — last resort)
-│   ├── cache/
-│   │   ├── global-cache.ts       # Convex merchant_cache queries
-│   │   ├── personal-cache.ts     # Per-user pattern memory (MMKV + Convex)
-│   │   └── fuzzy.ts              # Fuse.js fuzzy matching over cache
+│   │   ├── tier1-local.ts        # Rule-based dictionary + regex (~50-60% coverage)
+│   │   ├── tier2-cache.ts        # MMKV personal cache + Fuse.js fuzzy match
+│   │   └── tier3-ai.ts           # AI fallback (last resort)
+│   ├── storage/
+│   │   ├── mmkv.ts               # MMKV instance + typed helpers
+│   │   ├── transactions.ts       # CRUD for local transactions
+│   │   ├── accounts.ts
+│   │   ├── budgets.ts
+│   │   └── subscriptions.ts
 │   ├── merchants/
 │   │   └── seed.ts               # 100+ pre-seeded Filipino merchants dict
-│   ├── offline/
-│   │   └── queue.ts              # Offline entry queue — save raw, process on reconnect
+│   ├── sync/
+│   │   └── convex-sync.ts        # Background sync for Pro users (MMKV → Convex)
 │   ├── subscriptions/
 │   │   └── detector.ts           # Auto-detect recurring charges from history
+│   ├── widget/
+│   │   └── update.ts             # Push Safe to Spend + recent txs to iOS widget via App Groups
 │   └── notifications/
 │       └── triggers.ts           # Pattern-based notification logic
 │
 ├── stores/                       # Zustand global state
-│   ├── user-store.ts             # Auth, profile, plan (free/pro), payday config
-│   ├── transaction-store.ts      # Transactions list, pending queue
-│   ├── account-store.ts          # Accounts/wallets + balances
+│   ├── user-store.ts             # Profile, plan (free/pro), payday config
+│   ├── transaction-store.ts      # Transactions list, persisted to MMKV
+│   ├── account-store.ts          # Accounts + balances
 │   ├── budget-store.ts           # Category budgets + progress
-│   ├── subscription-store.ts     # Subscriptions list
-│   └── goal-store.ts             # Savings goals
+│   └── subscription-store.ts
 │
-├── hooks/                        # Custom React hooks
-│   ├── use-parse-entry.ts        # Triggers the tier 1→2→3 parsing pipeline
+├── hooks/
+│   ├── use-parse-entry.ts        # Tier 1→2→3 parsing pipeline
 │   ├── use-safe-to-spend.ts      # Computes the hero number
 │   ├── use-budget-progress.ts    # % used per category
-│   ├── use-offline-sync.ts       # Watches connectivity, flushes pending queue
-│   ├── use-subscription-detect.ts
-│   ├── use-pro.ts                # Checks if user is Pro (RevenueCat)
-│   └── use-color-scheme.ts       # Already exists
+│   ├── use-pro.ts                # Checks RevenueCat entitlement
+│   └── use-color-scheme.ts
 │
-├── types/                        # TypeScript types & interfaces
+├── types/
 │   ├── transaction.ts
 │   ├── account.ts
 │   ├── budget.ts
 │   ├── subscription.ts
-│   ├── goal.ts
 │   ├── merchant.ts
 │   └── ai.ts                     # ParsedEntry, AIResponse, etc.
 │
 ├── constants/
-│   ├── theme.ts                  # Already exists — extend with Spent colors
+│   ├── theme.ts                  # Brand colors, radius, shadow tokens
 │   ├── categories.ts             # Default categories + icons + colors
 │   └── merchants-seed.ts         # Pre-seeded 100+ merchant lookup table
 │
-├── assets/
-│   └── images/                   # Already exists
-│
-├── scripts/
-│   └── reset-project.js          # Already exists
-│
-├── convex/                       # Convex backend — schema, queries, mutations, actions
-│   ├── schema.ts                 # Table definitions (typed, no migrations needed)
-│   ├── transactions.ts           # Queries + mutations for transactions
+├── convex/                       # Convex backend — Pro/sync users only
+│   ├── schema.ts
+│   ├── transactions.ts
 │   ├── accounts.ts
 │   ├── budgets.ts
 │   ├── subscriptions.ts
-│   ├── goals.ts
 │   ├── profiles.ts
-│   ├── merchantCache.ts          # Global merchant cache queries
+│   ├── merchantCache.ts          # Global merchant cache (improves Tier 2 for all)
 │   └── actions/
-│       ├── parseEntry.ts         # Server-side AI parsing action (API keys safe here)
-│       └── weeklyRecap.ts        # Weekly recap generation action
+│       ├── parseEntry.ts         # Server-side AI parsing (API keys safe here)
+│       └── weeklyRecap.ts
+│
+├── ios/
+│   └── MonkeWidget/              # Native Swift widget extension (EAS build)
+│       ├── MonkeWidget.swift
+│       └── MonkeWidgetBundle.swift
 │
 ├── app.json
 ├── package.json
 ├── tsconfig.json
-├── tailwind.config.js            # To be created for NativeWind
-└── CLAUDE.md                     # This file
+└── CLAUDE.md
 ```
 
 ---
 
-## Database Schema (Convex)
+## Database Schema (Convex — Pro/sync users only)
 
-All tables defined in `convex/schema.ts` using Convex's `defineSchema` + `defineTable`. Types are auto-generated and fully typed end-to-end — no migrations, no SQL.
+Local users use MMKV with the same shape. Convex is the sync target, not the source of truth.
 
 ### `profiles`
 | Field | Type | Notes |
@@ -222,19 +212,17 @@ All tables defined in `convex/schema.ts` using Convex's `defineSchema` + `define
 | clerkId | string | From Clerk auth (indexed) |
 | displayName | string | |
 | currency | string | Default 'PHP' |
-| paydayDay | number | Day of month (e.g., 15, 30) |
+| paydayDay | number | Day of month |
 | paydayType | string | 'monthly' \| 'semi-monthly' \| 'custom' |
 | plan | string | 'free' \| 'pro' |
-| partnerId | Id\<'profiles'\> | Optional — shared log feature |
 
 ### `accounts`
 | Field | Type | Notes |
 |---|---|---|
 | userId | Id\<'profiles'\> | |
 | name | string | 'GCash', 'BDO', 'Cash', etc. |
-| type | string | 'wallet' \| 'savings' \| 'credit' \| 'cash' |
 | balance | number | User-set, decremented on spend |
-| currency | string | Default 'PHP' |
+| color | string | Hex color |
 | isDefault | boolean | |
 
 ### `transactions`
@@ -244,19 +232,19 @@ All tables defined in `convex/schema.ts` using Convex's `defineSchema` + `define
 | rawText | string | Original user input, never mutated |
 | merchant | string | Parsed merchant name |
 | category | string | Parsed category |
-| amount | number | Total amount (qty × unit_price) |
-| quantity | number | Default 1 |
+| amount | number | |
+| type | string | 'expense' \| 'income' |
 | accountId | Id\<'accounts'\> | |
-| date | number | Unix timestamp — user-specified or today |
-| status | string | 'parsed' \| 'pending' (offline) |
-| parseTier | number | 1, 2, or 3 — which tier resolved it |
-| notes | string | Optional extra context |
+| date | number | Unix timestamp |
+| status | string | 'parsed' \| 'pending' |
+| parseTier | number | 1, 2, or 3 |
+| notes | string | Optional |
 
 ### `budgets`
 | Field | Type | Notes |
 |---|---|---|
 | userId | Id\<'profiles'\> | |
-| category | string | Matches transaction.category |
+| category | string | |
 | limitAmount | number | |
 | periodStart | number | Unix timestamp |
 | periodEnd | number | Unix timestamp |
@@ -270,117 +258,86 @@ All tables defined in `convex/schema.ts` using Convex's `defineSchema` + `define
 | frequency | string | 'monthly' \| 'weekly' \| 'yearly' |
 | nextDue | number | Unix timestamp |
 | status | string | 'active' \| 'paused' |
-| autoDetected | boolean | True if detected from transaction history |
+| autoDetected | boolean | |
 
-### `savingsGoals`
+### `merchantCache` (Global — benefits all users via Tier 2)
 | Field | Type | Notes |
 |---|---|---|
-| userId | Id\<'profiles'\> | |
-| name | string | 'Siargao Trip', etc. |
-| targetAmount | number | |
-| targetDate | number | Unix timestamp |
-| currentAmount | number | Manually updated or computed |
-
-### `merchantCache` (Global)
-| Field | Type | Notes |
-|---|---|---|
-| rawInput | string | Normalized input (lowercase, trimmed) — indexed |
+| rawInput | string | Normalized, indexed |
 | canonicalName | string | 'Jollibee', 'Grab', etc. |
 | category | string | |
-| priceMin | number | Typical price range low |
-| priceMax | number | Typical price range high |
-| hitCount | number | Times this was used — grows with usage |
-
-### `personalCache` (Per-user)
-| Field | Type | Notes |
-|---|---|---|
-| userId | Id\<'profiles'\> | |
-| rawInput | string | |
-| merchantCacheId | Id\<'merchantCache'\> | |
-| defaultAccountId | Id\<'accounts'\> | |
-| hitCount | number | Auto-fill after 3 hits |
-| lastUsed | number | Unix timestamp |
+| priceMin | number | |
+| priceMax | number | |
+| hitCount | number | |
 
 ---
 
 ## AI Parsing Pipeline
-
-Every log entry flows through three tiers in order. Short-circuits as soon as it resolves.
 
 ```
 User Input
     │
     ▼
 [Tier 1 — Local Parser]
-  Rule-based dictionary + regex
-  Handles: explicit amounts + known keywords
+  Rule-based dictionary + regex (MMKV)
   Cost: ₱0 | Speed: <1ms | Coverage: ~50-60%
     │ no match
     ▼
 [Tier 2 — Cache Lookup]
-  Personal cache (MMKV) → Global cache (Convex)
-  Fuzzy match via Fuse.js (handles typos/abbreviations)
+  Personal MMKV cache → Global Convex cache
+  Fuzzy match via Fuse.js
   Cost: ₱0 | Speed: <50ms | Coverage: ~20-30%
     │ no match
     ▼
 [Tier 3 — AI Call]
   Dev: Gemini Flash | Prod: GPT-4o mini
-  Structured extraction → JSON output
-  Result saved back to global + personal cache
+  Via Convex Action (API keys server-side only)
+  Result cached back to MMKV + Convex
   Cost: ~₱0.001-0.003 | Coverage: ~10-20%
     │
     ▼
-ParsedEntry { merchant, category, amount, quantity, date, account }
+ParsedEntry { merchant, category, amount, type, date, account }
     │
     ▼
-AI Preview shown to user → user confirms → saved to DB
+AI Preview shown → user confirms → saved to MMKV (+ Convex if Pro)
+    │
+    ▼
+Widget updated via App Groups
 ```
 
-**Offline flow:** If no connectivity, entry is saved as raw_text with `status: 'pending'`.
-On reconnect, `use-offline-sync.ts` flushes the queue through the same pipeline.
+---
+
+## iOS Widget
+
+A native Swift widget extension showing the user's **Safe to Spend** number and last 3 transactions — updated every time the user logs an entry.
+
+**Sizes:** Small (just Safe to Spend amount) + Medium (amount + recent 3 txs)
+
+**Data flow:** App writes to a shared App Group UserDefaults key after every log → widget reads on next refresh
+
+**Requirements:**
+- EAS dev build (not compatible with Expo Go)
+- App Groups entitlement in `app.json`
+- `react-native-widgetkit` or native Swift extension
+
+**Implementation:** `lib/widget/update.ts` writes serialized data to App Groups after every successful log. Swift extension reads it and renders.
 
 ---
 
 ## Default Categories
 
 ```ts
-Food | Transport | Groceries | Coffee | Shopping | Bills | Health |
-Entertainment | Subscriptions | Transfer | Savings | Other
+Food & Dining | Transport | Groceries | Coffee | Shopping | Bills |
+Health | Entertainment | Subscriptions | Other
 ```
-
-Each category has a fixed color and icon defined in `constants/categories.ts`.
-
----
-
-## Feature → Screen Mapping
-
-| Feature | Screen / Component |
-|---|---|
-| Safe to Spend hero | `(tabs)/index.tsx` → `dashboard/hero-card.tsx` |
-| Log expense (+) | `log.tsx` (modal) |
-| Voice log | `logging/voice-input.tsx` |
-| Receipt scan | `logging/receipt-scanner.tsx` |
-| AI preview before confirm | `logging/ai-preview.tsx` |
-| Accounts & wallets | `(tabs)/accounts.tsx` |
-| Per-category budgets | `(tabs)/budgets.tsx` |
-| Weekly recap card | `(tabs)/insights.tsx` → `insights/weekly-recap-card.tsx` |
-| Spending personality | `(tabs)/insights.tsx` → `insights/personality-card.tsx` |
-| Subscriptions tracker | `subscriptions.tsx` |
-| Savings goals | `goals.tsx` |
-| Conversational AI (Pro) | `ai-chat.tsx` |
-| Transaction detail/edit | `transaction/[id].tsx` |
-| Settings | `(tabs)/settings.tsx` |
 
 ---
 
 ## Free vs Pro Gates
 
-All Pro-gated features are wrapped in `components/shared/pro-gate.tsx`.
-Use `hooks/use-pro.ts` to check status via RevenueCat.
-
 | Feature | Free | Pro |
 |---|---|---|
-| Expense logging (text/voice/photo) | ✓ | ✓ |
+| Expense logging (text) | ✓ | ✓ |
 | 30-day transaction history | ✓ | — |
 | Unlimited history | — | ✓ |
 | Single account | ✓ | — |
@@ -390,99 +347,76 @@ Use `hooks/use-pro.ts` to check status via RevenueCat.
 | Subscriptions tracker | — | ✓ |
 | Per-category budget tracking | — | ✓ |
 | Receipt photo scanning | — | ✓ |
+| Voice logging | — | ✓ |
 | CSV export | — | ✓ |
-| Spending personality | — | ✓ |
-| Shared expenses / couples mode | — | ✓ |
+| Spending personality report | — | ✓ |
 | Conversational AI assistant | — | ✓ |
-| Savings goals | — | ✓ |
+| Cross-device sync | — | ✓ |
+| iOS home screen widget | — | ✓ |
 | Year-end Wrapped card | — | ✓ |
 
 ---
 
 ## Notification Triggers
 
-All notifications are pattern-based, never schedule-based. Logic lives in
-`lib/notifications/triggers.ts`.
+Logic in `lib/notifications/triggers.ts`.
 
 | Trigger | Condition |
 |---|---|
-| Budget warning | Category reaches 80% of limit mid-period |
-| Subscription due | Day before `next_due` date |
+| Budget warning | Category reaches 80% of limit |
+| Subscription due | Day before next_due |
 | Weekly recap | Every Sunday morning |
-| Log nudge | No entry in 24h during user's typical active hours |
-| Payday reminder | Day after payday — review + reset |
-| Goal at risk | Spending pace threatens a savings goal |
-| Unused sub | Subscription has no usage logs for 4+ weeks |
+| Log nudge | No entry in 24h during typical active hours |
+| Payday reminder | Day after payday |
+| Unused sub | No usage logs for 4+ weeks |
 
 ---
 
 ## Conventions & Rules
 
 ### File naming
-- **Screens:** kebab-case (`ai-chat.tsx`, `transaction/[id].tsx`)
-- **Components:** kebab-case files, PascalCase exports (`hero-card.tsx` → `export function HeroCard`)
-- **Hooks:** camelCase with `use` prefix (`use-safe-to-spend.ts`)
-- **Stores:** camelCase with `-store` suffix (`transaction-store.ts`)
-- **Lib modules:** kebab-case (`parse-entry.ts`)
-
-### TypeScript
-- All types defined in `types/` — never inline complex types in components
-- Use `interface` for object shapes, `type` for unions/primitives
-- Avoid `any` — use `unknown` and narrow properly
+- **Screens:** kebab-case (`ai-chat.tsx`)
+- **Components:** kebab-case files, PascalCase exports
+- **Hooks:** `use-` prefix (`use-safe-to-spend.ts`)
+- **Stores:** `-store` suffix (`transaction-store.ts`)
+- **Lib modules:** kebab-case
 
 ### State management
-- Zustand stores for global state
-- Local component state (`useState`) for UI-only state (modal open, input value)
-- React Query / SWR is **not** used — Convex's `useQuery` is reactive by default (auto-updates on data change)
+- Zustand stores for global state — persisted to MMKV via `zustand/middleware`
+- Local `useState` for UI-only state
+- Convex `useQuery` only for Pro/signed-in users
 
 ### AI calls
-- Never call AI providers directly from components or stores
-- Always go through `lib/ai/index.ts` (model-agnostic wrapper)
-- All AI calls are server-side via Convex Actions in production (API keys never in app bundle)
-
-### Styling
-- NativeWind (Tailwind) for all styling
-- No inline `StyleSheet.create` except for dynamic/animated values
-- Dark mode handled via Tailwind `dark:` variants
-- Spent brand colors defined in `tailwind.config.js` and `constants/theme.ts`
+- Never call AI providers directly from components
+- Always go through `lib/ai/index.ts`
+- All AI calls server-side via Convex Actions (API keys never in app bundle)
 
 ### Offline-first
-- Always optimistic-update the local Zustand store first
-- Convex mutations sync in the background automatically
-- If offline, queue in MMKV and flush via Convex mutation on reconnect
+- MMKV is always available — never block on network
+- Optimistic-update Zustand store first
+- Convex syncs in background for Pro users
 
 ### Security
-- All Convex queries and mutations check `ctx.auth` (Clerk identity) — users can only access their own data
-- API keys (OpenAI, Anthropic, Gemini) live only in Convex Action environment variables
-- RevenueCat handles all billing — never store payment info locally
+- API keys live only in Convex Action env vars
+- RevenueCat handles all billing
+- Convex queries check `ctx.auth` for Pro/sync users
 
 ---
 
 ## Build & Run
 
 ```bash
-# Install dependencies
 npm install
-
-# Start dev server
-npx expo start
-
-# iOS
-npx expo start --ios
-
-# Android
-npx expo start --android
-
-# Run linter
-npm run lint
+npx expo start          # Expo Go (most features)
+npx expo start --ios    # iOS simulator
+eas build --profile development  # Dev build (widget, voice STT)
 ```
 
 ---
 
 ## Environment Variables
 
-Create `.env.local` (never commit):
-
+`.env.local` (never commit):
 ```env
 EXPO_PUBLIC_CONVEX_URL=
 EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=
@@ -490,7 +424,7 @@ EXPO_PUBLIC_REVENUECAT_IOS_KEY=
 EXPO_PUBLIC_REVENUECAT_ANDROID_KEY=
 ```
 
-Server-side only (Convex Action env vars — set via `npx convex env set`, never in app):
+Convex Action env vars (set via `npx convex env set`):
 ```
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
@@ -500,24 +434,27 @@ CLERK_SECRET_KEY=
 
 ---
 
-## Roadmap Phases
+## Roadmap
 
 | Version | Focus | Key Work |
 |---|---|---|
-| v1.0 | Launch | Core logging, dashboard, accounts, budgets, subscriptions, basic insights, free/pro tiers |
-| v1.1 | Retention | Weekly recap card, spending personality, Year-end Wrapped, couples/shared log |
-| v1.2 | Intelligence | Conversational AI assistant, "what if" calculator, savings goals |
-| v1.3 | Integration | GCash API auto-import, Maya integration, PDF bank statement parsing |
-| v2.0 | Platform | Credit score education, BIR reporting for freelancers, investment tracking, corporate dashboard |
+| v1.0 | Launch | MMKV data layer, real parsing pipeline, dashboard wired, accounts, budgets, subscriptions, free/pro tiers |
+| v1.1 | Retention | iOS widget, weekly recap card, spending personality, Year-end Wrapped |
+| v1.2 | Intelligence | Conversational AI assistant, voice logging (dev build), receipt OCR |
+| v1.3 | Sync | Clerk auth, Convex sync for Pro, cross-device, CSV export |
+| v2.0 | Platform | GCash auto-import, Maya integration, PDF bank statement parsing, BIR reporting |
 
 ---
 
 ## Notes for Claude
 
-- The project folder is named `Fourplay` but the app is named `Spent`
-- The app targets Filipino users — always consider local context: GCash, Maya, Jollibee, Tagalog-English
-- The **core UX bet** is that logging must feel like texting. Never add friction to the log flow
-- Tier 1 local parser is critical for cost control — expand the seed dictionary aggressively
-- The `raw_text` field on transactions is sacred — never mutate it, it's the user's original words
-- All AI features behind the Pro gate must gracefully degrade (show paywall, not crash)
-- NativeWind is preferred over StyleSheet — keep styling colocated with components
+- App name is **Monke**, repo folder is **Fourplay**
+- **No shared/couples logging** — feature removed entirely
+- **No savings goals** — feature removed entirely
+- **No mandatory auth** — local-first, auth only on Pro upgrade/sync
+- Filipino users — always consider: GCash, Maya, Jollibee, Tagalog-English
+- **Core UX bet:** logging must feel like texting — never add friction
+- `rawText` on transactions is sacred — never mutate it
+- Tier 1 local parser is critical for cost control — expand seed dictionary aggressively
+- Pro features must gracefully degrade (show paywall, not crash)
+- Widget update (`lib/widget/update.ts`) must be called after every successful log

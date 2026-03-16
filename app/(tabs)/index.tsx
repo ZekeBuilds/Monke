@@ -313,11 +313,19 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.txList}>
-          {RECENT.map((item, idx) => (
-            <TransactionRow key={item.id} item={item} isLast={idx === RECENT.length - 1} />
-          ))}
-        </View>
+        {RECENT.length === 0 ? (
+          <View style={styles.emptyRecent}>
+            <Ionicons name="receipt-outline" size={32} color={S.textMuted} />
+            <Text style={styles.emptyRecentTitle}>No transactions yet</Text>
+            <Text style={styles.emptyRecentSub}>Tap + to log your first expense.</Text>
+          </View>
+        ) : (
+          <View style={styles.txList}>
+            {RECENT.map((item, idx) => (
+              <TransactionRow key={item.id} item={item} isLast={idx === RECENT.length - 1} />
+            ))}
+          </View>
+        )}
       </ScrollView>
     </>
   );
@@ -575,6 +583,28 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: S.text,
     letterSpacing: -0.2,
+  },
+
+  // Empty recent
+  emptyRecent: {
+    backgroundColor: S.bgSurface,
+    borderRadius: S.radiusLg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
+    paddingVertical: 44,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyRecentTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: S.text,
+    letterSpacing: -0.2,
+  },
+  emptyRecentSub: {
+    fontSize: 13,
+    color: S.textMuted,
+    fontWeight: '400',
   },
 });
 

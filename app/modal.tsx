@@ -10,6 +10,7 @@ import {
   Modal,
   ScrollView,
   Dimensions,
+  Keyboard,
 } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -337,6 +338,7 @@ export default function ModalScreen() {
   const [text,       setText]       = useState('');
   const [accountIdx, setAccountIdx] = useState(0);
   const [txType,     setTxType]     = useState<TxType>('expense');
+  const [logged,     setLogged]     = useState<ParseResult>(null);
   const parsed = parseEntry(text);
 
   const isExpense = txType === 'expense';
@@ -359,9 +361,14 @@ export default function ModalScreen() {
 
   const handleLog = useCallback(async () => {
     if (!parsed) return;
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    handleClose();
-  }, [parsed, handleClose]);
+    Keyboard.dismiss();
+    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setLogged(parsed);
+    setTimeout(() => {
+      setVisible(false);
+      setTimeout(() => router.back(), 320);
+    }, 700);
+  }, [parsed]);
 
   const handleVoiceResult = useCallback((result: string) => {
     setText(result);
@@ -506,25 +513,27 @@ export default function ModalScreen() {
                   ))}
                 </ScrollView>
 
-                {/* ── Log button ── */}
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.logBtn,
-                    !isLogging && styles.logBtnDisabled,
-                    pressed && isLogging && { opacity: 0.85 },
-                  ]}
-                  onPress={handleLog}
-                  disabled={!isLogging}
-                >
-                  <Text style={[styles.logBtnText, !isLogging && styles.logBtnTextDisabled]}>
-                    Log {txType}
-                  </Text>
-                  <Ionicons
-                    name="arrow-up"
-                    size={16}
-                    color={isLogging ? '#FFFFFF' : S.textMuted}
-                  />
-                </Pressable>
+                {/* ── Log button / success ── */}
+                {logged ? (
+                  <Animated.View entering={FadeIn.duration(100)} style={styles.logBtnSuccess}>
+                    <Ionicons name="checkmark" size={24} color="#FFFFFF" />
+                  </Animated.View>
+                ) : (
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.logBtn,
+                      !isLogging && styles.logBtnDisabled,
+                      pressed && isLogging && { opacity: 0.85 },
+                    ]}
+                    onPress={handleLog}
+                    disabled={!isLogging}
+                  >
+                    <Text style={[styles.logBtnText, !isLogging && styles.logBtnTextDisabled]}>
+                      Log {txType}
+                    </Text>
+                    <Ionicons name="arrow-up" size={16} color={isLogging ? '#FFFFFF' : S.textMuted} />
+                  </Pressable>
+                )}
               </View>
             </KeyboardAvoidingView>
           </View>
@@ -650,6 +659,12 @@ const styles = StyleSheet.create({
   logBtnDisabled: { backgroundColor: S.border },
   logBtnText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.1 },
   logBtnTextDisabled: { color: S.textMuted },
+
+  logBtnSuccess: {
+    alignItems: 'center', justifyContent: 'center',
+    paddingVertical: 16, borderRadius: 18,
+    backgroundColor: S.green,
+  },
 });
 
 // ─── Receipt scanner styles ───────────────────────────────────────────────────

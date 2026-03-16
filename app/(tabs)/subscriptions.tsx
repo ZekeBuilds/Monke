@@ -536,17 +536,25 @@ export default function SubscriptionsScreen() {
           <Text style={styles.sectionTitle}>All subscriptions</Text>
         </View>
 
-        <View style={styles.subList}>
-          {subs.map((sub, idx) => (
-            <SubRow
-              key={sub.id}
-              sub={sub}
-              onToggle={handleToggle}
-              onPress={handleRowPress}
-              isLast={idx === subs.length - 1}
-            />
-          ))}
-        </View>
+        {subs.length === 0 ? (
+          <View style={styles.empty}>
+            <Ionicons name="repeat-outline" size={36} color={S.textMuted} />
+            <Text style={styles.emptyTitle}>No subscriptions yet</Text>
+            <Text style={styles.emptySub}>Track Netflix, Spotify, and any recurring charges.</Text>
+          </View>
+        ) : (
+          <View style={styles.subList}>
+            {subs.map((sub, idx) => (
+              <SubRow
+                key={sub.id}
+                sub={sub}
+                onToggle={handleToggle}
+                onPress={handleRowPress}
+                isLast={idx === subs.length - 1}
+              />
+            ))}
+          </View>
+        )}
       </ScrollView>
 
       <AddSubSheet
@@ -1089,5 +1097,26 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 3,
     elevation: 2,
+  },
+
+  // Empty state
+  empty: {
+    alignItems: 'center',
+    paddingVertical: 48,
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: S.text,
+    letterSpacing: -0.3,
+  },
+  emptySub: {
+    fontSize: 14,
+    color: S.textMuted,
+    fontWeight: '400',
+    textAlign: 'center',
+    lineHeight: 21,
+    paddingHorizontal: 32,
   },
 });
