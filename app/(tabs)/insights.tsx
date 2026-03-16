@@ -254,20 +254,20 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   heroVsBadgeUp: {
-    backgroundColor: 'rgba(239,68,68,0.15)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
   heroVsBadgeDown: {
-    backgroundColor: 'rgba(74,222,128,0.15)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
   heroVsText: {
     fontSize: 11,
     fontWeight: '600',
   },
   heroVsTextUp: {
-    color: '#EF4444',
+    color: '#FFFFFF',
   },
   heroVsTextDown: {
-    color: S.greenBright,
+    color: '#FFFFFF',
   },
   shareBtn: {
     flexDirection: 'row',
