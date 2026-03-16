@@ -1,66 +1,68 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
+import * as SplashScreen from 'expo-splash-screen';
 import { useUserStore } from '@/stores/user-store';
 import { configureNotificationHandler } from '@/lib/notifications/permissions';
 
-// Configure notification appearance once at startup
+SplashScreen.preventAutoHideAsync();
 configureNotificationHandler();
 
 export const unstable_settings = {
   anchor: '(tabs)',
 };
 
-function OnboardingGate() {
+export default function RootLayout() {
   const hasCompletedOnboarding = useUserStore((s) => s.hasCompletedOnboarding);
   const segments = useSegments();
   const router = useRouter();
 
+  // AsyncStorage hydration is async — default is false until storage is read.
+  // Read hasHydrated() synchronously first so we don't flash /onboarding on
+  // users who already completed it.
+  const [hydrated, setHydrated] = useState(useUserStore.persist.hasHydrated());
+
   useEffect(() => {
+    if (hydrated) {
+      SplashScreen.hideAsync();
+      return;
+    }
+    // Not yet hydrated — subscribe and wait
+    const unsub = useUserStore.persist.onFinishHydration(() => {
+      setHydrated(true);
+      SplashScreen.hideAsync();
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return; // don't navigate until we've read storage
     const inOnboarding = segments[0] === 'onboarding';
     if (!hasCompletedOnboarding && !inOnboarding) {
       router.replace('/onboarding');
     }
-  }, [hasCompletedOnboarding, segments]);
+  }, [hydrated, hasCompletedOnboarding, segments]);
 
-  return null;
-}
-
-export default function RootLayout() {
   return (
     <>
-      <OnboardingGate />
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
           name="modal"
-          options={{
-            presentation: 'transparentModal',
-            headerShown: false,
-            animation: 'none',
-          }}
+          options={{ presentation: 'transparentModal', headerShown: false, animation: 'none' }}
         />
         <Stack.Screen
           name="settings"
-          options={{
-            headerShown: false,
-            animation: 'slide_from_right',
-          }}
+          options={{ headerShown: false, animation: 'slide_from_right' }}
         />
         <Stack.Screen
           name="onboarding"
-          options={{
-            headerShown: false,
-            animation: 'fade',
-          }}
+          options={{ headerShown: false, animation: 'fade' }}
         />
         <Stack.Screen
           name="history"
-          options={{
-            headerShown: false,
-            animation: 'slide_from_right',
-          }}
+          options={{ headerShown: false, animation: 'slide_from_right' }}
         />
       </Stack>
       <StatusBar style="dark" />
