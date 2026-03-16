@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S } from '@/constants/theme';
 import { parseEntry } from '@/lib/ai/parse-entry';
 import { saveTransaction } from '@/lib/storage/transactions';
+import { scheduleAllNotifications } from '@/lib/notifications/triggers';
 import { useAccountStore } from '@/stores/account-store';
 import type { ParsedEntry, InputMode } from '@/types';
 
@@ -323,6 +324,8 @@ export default function ModalScreen() {
         color:     entry.color,
       });
     }
+    // Reschedule notifications after every log (nudge, budget warning, etc.)
+    scheduleAllNotifications().catch(() => null);
     handleClose();
   }, [parsedEntries, text, selectedAccountId, handleClose]);
 

@@ -3,6 +3,10 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { useUserStore } from '@/stores/user-store';
+import { configureNotificationHandler } from '@/lib/notifications/permissions';
+
+// Configure notification appearance once at startup
+configureNotificationHandler();
 
 export const unstable_settings = {
   anchor: '(tabs)',
