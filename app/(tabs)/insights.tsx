@@ -13,7 +13,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
-import * as MediaLibrary from 'expo-media-library';
 import { S } from '@/constants/theme';
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
@@ -128,26 +127,6 @@ function ShareModal({
   const shotRef = useRef<View>(null);
   const [saving, setSaving] = useState(false);
 
-  const handleSave = async () => {
-    if (!shotRef.current) return;
-    setSaving(true);
-    try {
-      const uri = await captureRef(shotRef, { format: 'png', quality: 1.0 });
-      const { status } = await MediaLibrary.requestPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission needed', 'Allow photo library access to save the image.');
-        setSaving(false);
-        return;
-      }
-      await MediaLibrary.saveToLibraryAsync(uri);
-      Alert.alert('Saved!', 'Your recap card was saved to your photo library.');
-    } catch (e) {
-      Alert.alert('Error', 'Could not save image. Try sharing instead.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleShare = async () => {
     if (!shotRef.current) return;
     setSaving(true);
@@ -179,7 +158,7 @@ function ShareModal({
           </Pressable>
 
           <Text style={sm.title}>Your recap</Text>
-          <Text style={sm.subtitle}>Save or share your {period.toLowerCase()}ly spending card</Text>
+          <Text style={sm.subtitle}>Share your {period.toLowerCase()}ly spending card</Text>
 
           {/* Card preview */}
           <View ref={shotRef} style={sm.cardWrap} collapsable={false}>
@@ -187,31 +166,20 @@ function ShareModal({
           </View>
 
           {/* Actions */}
-          <View style={sm.actions}>
-            <Pressable
-              style={({ pressed }) => [sm.actionBtn, sm.actionBtnSecondary, pressed && { opacity: 0.75 }]}
-              onPress={handleSave}
-              disabled={saving}
-            >
-              {saving ? (
-                <ActivityIndicator size="small" color={S.orange} />
-              ) : (
-                <>
-                  <Ionicons name="download-outline" size={18} color={S.orange} />
-                  <Text style={[sm.actionText, { color: S.orange }]}>Save photo</Text>
-                </>
-              )}
-            </Pressable>
-
-            <Pressable
-              style={({ pressed }) => [sm.actionBtn, sm.actionBtnPrimary, pressed && { opacity: 0.85 }]}
-              onPress={handleShare}
-              disabled={saving}
-            >
-              <Ionicons name="share-outline" size={18} color="#FFFFFF" />
-              <Text style={[sm.actionText, { color: '#FFFFFF' }]}>Share</Text>
-            </Pressable>
-          </View>
+          <Pressable
+            style={({ pressed }) => [sm.shareBtn, pressed && { opacity: 0.85 }]}
+            onPress={handleShare}
+            disabled={saving}
+          >
+            {saving ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Ionicons name="share-outline" size={18} color="#FFFFFF" />
+                <Text style={sm.shareBtnText}>Share</Text>
+              </>
+            )}
+          </Pressable>
         </View>
       </View>
     </Modal>
@@ -538,30 +506,18 @@ const sm = StyleSheet.create({
     borderRadius: 24,
     overflow: 'hidden',
   },
-  actions: {
-    flexDirection: 'row',
-    gap: 10,
-    width: '100%',
-    marginTop: 4,
-  },
-  actionBtn: {
-    flex: 1,
+  shareBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     paddingVertical: 14,
     borderRadius: 999,
-  },
-  actionBtnSecondary: {
-    borderWidth: 1.5,
-    borderColor: S.orange,
-    backgroundColor: 'transparent',
-  },
-  actionBtnPrimary: {
     backgroundColor: S.orange,
+    width: '100%',
+    marginTop: 4,
   },
-  actionText: {
+  shareBtnText: {
     fontSize: 15,
     fontWeight: '700',
   },

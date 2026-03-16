@@ -39,6 +39,7 @@ const SCREEN = Dimensions.get('window');
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type InputMode = 'text' | 'voice' | 'receipt';
+type TxType    = 'expense' | 'income';
 type ParseResult = { merchant: string; category: string; color: string; amount: number } | null;
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
@@ -237,8 +238,9 @@ function ReceiptScanner({
 
 function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; onCancel: () => void }) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const [seconds, setSeconds] = useState(0);
+  const [recording,  setRecording]  = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [seconds,    setSeconds]    = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const ring1 = useSharedValue(1);
@@ -267,29 +269,25 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
   const startRecording = async () => {
     const { granted } = await requestRecordingPermissionsAsync();
     if (!granted) return;
-
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     await recorder.prepareToRecordAsync();
     recorder.record();
+    setRecording(true);
     setSeconds(0);
     startPulse();
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-    timerRef.current = setInterval(() => setSeconds(s => s + 1), 1000);
+    timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
   };
 
   const stopRecording = async () => {
     if (timerRef.current) clearInterval(timerRef.current);
     stopPulse();
+    setRecording(false);
     setProcessing(true);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
     await recorder.stop();
-    // TODO: send recorder.uri to Whisper / speech-to-text API
-    setTimeout(() => {
-      setProcessing(false);
-      onResult('jollibee 199');
-    }, 800);
+    // TODO: send recorder.uri to speech-to-text API (requires dev build)
+    setTimeout(() => { setProcessing(false); onResult(''); }, 600);
   };
 
   useEffect(() => {
@@ -308,6 +306,7 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
         <View style={vo.processingWrap}>
           <Ionicons name="sparkles-outline" size={32} color={S.orange} />
           <Text style={vo.processingText}>Processing...</Text>
+          <Text style={vo.processingNote}>Voice transcription requires a dev build</Text>
         </View>
       ) : (
         <>
@@ -322,7 +321,6 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
           <Text style={vo.hint}>Tap to stop recording</Text>
         </>
       )}
-
       <Pressable onPress={onCancel} style={vo.cancelBtn} hitSlop={12}>
         <Text style={vo.cancelText}>Cancel</Text>
       </Pressable>
@@ -334,11 +332,25 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
 
 export default function ModalScreen() {
   const insets = useSafeAreaInsets();
-  const [visible, setVisible] = useState(true);
-  const [mode, setMode] = useState<InputMode>('text');
-  const [text, setText] = useState('');
+  const [visible,    setVisible]    = useState(true);
+  const [mode,       setMode]       = useState<InputMode>('text');
+  const [text,       setText]       = useState('');
   const [accountIdx, setAccountIdx] = useState(0);
+  const [txType,     setTxType]     = useState<TxType>('expense');
   const parsed = parseEntry(text);
+
+  const isExpense = txType === 'expense';
+  const typeColor = isExpense ? S.red : S.green;
+
+  const handleTextChange = (val: string) => {
+    setText(val);
+    const lower = val.toLowerCase();
+    if (val.trimStart().startsWith('+') || lower.includes('income') || lower.includes('salary') || lower.includes('freelance')) {
+      setTxType('income');
+    } else if (val.trimStart().startsWith('-') || lower.includes('expense')) {
+      setTxType('expense');
+    }
+  };
 
   const handleClose = useCallback(() => {
     setVisible(false);
@@ -383,9 +395,25 @@ export default function ModalScreen() {
               <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24) }]}>
                 <View style={styles.handle} />
 
-                {/* Title */}
+                {/* Type toggle + close */}
                 <View style={styles.titleRow}>
-                  <Text style={styles.title}>Log expense</Text>
+                  <View style={styles.typeSwitch}>
+                    {(['expense', 'income'] as TxType[]).map((t) => {
+                      const active = txType === t;
+                      const color  = t === 'expense' ? S.red : S.green;
+                      return (
+                        <Pressable
+                          key={t}
+                          onPress={() => setTxType(t)}
+                          style={[styles.typeSeg, active && { backgroundColor: color }]}
+                        >
+                          <Text style={[styles.typeSegText, active && styles.typeSegTextActive]}>
+                            {t === 'expense' ? '− Expense' : '+ Income'}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                   <Pressable
                     onPress={handleClose}
                     style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.55 }]}
@@ -422,7 +450,7 @@ export default function ModalScreen() {
                       placeholder="jollibee 150, grab 90..."
                       placeholderTextColor={S.textMuted}
                       value={text}
-                      onChangeText={setText}
+                      onChangeText={handleTextChange}
                       autoFocus
                       multiline
                       returnKeyType="done"
@@ -440,8 +468,8 @@ export default function ModalScreen() {
                                 {parsed.category}
                               </Text>
                             </View>
-                            <Text style={styles.previewAmount}>
-                              ₱{parsed.amount.toLocaleString('en-PH')}
+                            <Text style={[styles.previewAmount, { color: typeColor }]}>
+                              {isExpense ? '−' : '+'} ₱{parsed.amount.toLocaleString('en-PH')}
                             </Text>
                           </View>
                         </View>
@@ -489,7 +517,7 @@ export default function ModalScreen() {
                   disabled={!isLogging}
                 >
                   <Text style={[styles.logBtnText, !isLogging && styles.logBtnTextDisabled]}>
-                    Log expense
+                    Log {txType}
                   </Text>
                   <Ionicons
                     name="arrow-up"
@@ -532,8 +560,26 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
-  title: {
-    fontSize: 22, fontWeight: '700', color: S.text, letterSpacing: -0.5,
+  typeSwitch: {
+    flexDirection: 'row',
+    backgroundColor: S.bgPage,
+    borderRadius: S.radiusPill,
+    borderWidth: 1,
+    borderColor: S.border,
+    padding: 3,
+    gap: 2,
+  },
+  typeSeg: {
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: S.radiusPill,
+    alignItems: 'center',
+  },
+  typeSegText: {
+    fontSize: 12, fontWeight: '600', color: S.textMuted,
+  },
+  typeSegTextActive: {
+    color: '#FFFFFF',
   },
   closeBtn: {
     width: 28, height: 28, borderRadius: 14,
@@ -725,6 +771,7 @@ const vo = StyleSheet.create({
   hint: { fontSize: 13, color: S.textSub, fontWeight: '400' },
   cancelBtn: { paddingVertical: 4 },
   cancelText: { fontSize: 13, color: S.textMuted, fontWeight: '500' },
-  processingWrap: { alignItems: 'center', gap: 12, paddingVertical: 28 },
+  processingWrap: { alignItems: 'center', gap: 8, paddingVertical: 28 },
   processingText: { fontSize: 16, fontWeight: '600', color: S.text },
+  processingNote: { fontSize: 12, color: S.textMuted, fontWeight: '400', textAlign: 'center' },
 });

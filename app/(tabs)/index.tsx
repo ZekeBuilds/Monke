@@ -235,14 +235,22 @@ function TransactionRow({
   isLast: boolean;
 }) {
   return (
-    <View style={[styles.txRow, !isLast && styles.txRowBorder]}>
+    <Pressable
+      style={({ pressed }) => [
+        styles.txRow,
+        !isLast && styles.txRowBorder,
+        pressed && { backgroundColor: '#F9F8F6' },
+      ]}
+      onPress={() => router.push('/history')}
+    >
       <View style={[styles.txDot, { backgroundColor: item.color }]} />
       <View style={styles.txInfo}>
         <Text style={styles.txMerchant}>{item.merchant}</Text>
         <Text style={styles.txCategory}>{item.category}</Text>
       </View>
       <Text style={styles.txAmount}>−{fmt(item.amount)}</Text>
-    </View>
+      <Ionicons name="chevron-forward" size={14} color={S.textMuted} />
+    </Pressable>
   );
 }
 
@@ -300,7 +308,7 @@ export default function HomeScreen() {
         {/* Recent */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Recent</Text>
-          <Pressable onPress={() => router.push('/(tabs)/accounts')}>
+          <Pressable onPress={() => router.push('/history')}>
             <Text style={styles.sectionAction}>See all</Text>
           </Pressable>
         </View>
