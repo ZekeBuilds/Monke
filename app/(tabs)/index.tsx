@@ -11,9 +11,9 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { S } from '@/constants/theme';
-import { ProgressRing } from '@/components/ui/progress-ring';
 import { useSafeToSpend } from '@/hooks/use-safe-to-spend';
 import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
@@ -31,12 +31,6 @@ const MONTH_NAMES = ['January','February','March','April','May','June',
 
 const fmt = (n: number) =>
   '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 0 });
-
-function heroAmountColor(budgetUsed: number): string {
-  if (budgetUsed >= 0.9) return '#F87171'; // red
-  if (budgetUsed >= 0.75) return '#FCD34D'; // amber
-  return S.textOnDark; // white — safe
-}
 
 function getGreeting() {
   const h = new Date().getHours();
@@ -63,7 +57,6 @@ function BudgetEditModal({
   const [draft, setDraft] = useState(String(current));
   const [period, setPeriod] = useState<BudgetPeriod>(currentPeriod);
 
-  // Sync when modal opens
   useEffect(() => {
     if (visible) {
       setDraft(String(current));
@@ -82,15 +75,13 @@ function BudgetEditModal({
       <View style={bm.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={bm.kvWrap}
-          pointerEvents="box-none"
+          style={[bm.kvWrap, { pointerEvents: 'box-none' }]}
         >
           <View style={bm.sheet}>
             <View style={bm.handle} />
-            <Text style={bm.title}>Set Budget</Text>
-            <Text style={bm.sub}>Choose a period and your spending limit.</Text>
+            <Text style={bm.title}>Set budget</Text>
+            <Text style={bm.sub}>Choose a period and spending limit.</Text>
 
-            {/* Period selector */}
             <View style={bm.segRow}>
               {PERIOD_OPTIONS.map(p => (
                 <Pressable
@@ -142,46 +133,39 @@ function BudgetEditModal({
 
 function HeroCard({ onEditBudget }: { onEditBudget: () => void }) {
   const { safeToSpend, spent, limit, period, daysLeft, percentUsed, isWarning, isDanger } = useSafeToSpend();
-  const pct        = Math.round(percentUsed * 100);
-  const dotColor   = isDanger ? '#F87171' : isWarning ? '#FCD34D' : S.orangeBright;
+  const amountColor = isDanger ? '#F87171' : isWarning ? '#FCD34D' : '#FFFFFF';
+  const pct = Math.min(percentUsed, 1);
 
   return (
     <View style={styles.heroCard}>
       <View style={styles.heroTopRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.heroLabel}>SAFE TO SPEND</Text>
-          <Text style={styles.heroAmount}>{fmt(safeToSpend)}</Text>
-          <View style={styles.heroDaysRow}>
-            <View style={[styles.heroDaysDot, { backgroundColor: dotColor }]} />
-            <Text style={styles.heroDays}>{daysLeft} days left · {pct}% used</Text>
-          </View>
+        <View style={styles.heroEyebrowRow}>
+          <Ionicons name="wallet-outline" size={13} color="rgba(255,255,255,0.5)" />
+          <Text style={styles.heroEyebrow}>{period} budget</Text>
         </View>
-        <View style={styles.ringWrap}>
-          <ProgressRing
-            progress={percentUsed}
-            size={72}
-            strokeWidth={5}
-            trackColor="rgba(0,0,0,0.2)"
-            activeColor={S.orangeBright}
-          />
-          <Text style={styles.ringPct}>{pct}%</Text>
-        </View>
-      </View>
-
-      <View style={styles.heroSubRow}>
-        <View style={styles.heroSubCard}>
-          <Text style={styles.heroSubLabel}>SPENT</Text>
-          <Text style={styles.heroSubAmount}>{fmt(spent)}</Text>
-        </View>
-        <Pressable
-          style={({ pressed }) => [styles.heroSubCard, styles.heroSubCardGreen, pressed && { opacity: 0.8 }]}
-          onPress={onEditBudget}
-        >
-          <Text style={[styles.heroSubLabel, { color: S.orangeBright }]}>{period.toUpperCase()} BUDGET</Text>
-          <Text style={[styles.heroSubAmount, { color: '#FFFFFF' }]}>{fmt(limit)}</Text>
-          <Text style={styles.heroSubEdit}>tap to edit</Text>
+        <Pressable onPress={onEditBudget} style={styles.heroBudgetPill} hitSlop={12}>
+          <Text style={styles.heroBudgetPillText}>{fmt(limit)}</Text>
+          <Ionicons name="pencil-outline" size={11} color="rgba(255,255,255,0.35)" />
         </Pressable>
       </View>
+
+      <View>
+        <Text style={styles.heroLabel}>Safe to spend</Text>
+        <Text style={[styles.heroAmount, { color: amountColor }]}>{fmt(safeToSpend)}</Text>
+      </View>
+
+      <View style={styles.heroBar}>
+        <View
+          style={[
+            styles.heroBarFill,
+            { width: `${pct * 100}%` as any, backgroundColor: amountColor },
+          ]}
+        />
+      </View>
+
+      <Text style={styles.heroMeta}>
+        {fmt(spent)} of {fmt(limit)} spent · {daysLeft} days left
+      </Text>
     </View>
   );
 }
@@ -193,21 +177,20 @@ function SubsCard() {
 
   return (
     <Pressable
-      style={({ pressed }) => [styles.subsCard, pressed && { opacity: 0.88 }]}
+      style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
       onPress={() => router.push('/(tabs)/subscriptions')}
     >
       <View style={{ flex: 1 }}>
-        <Text style={styles.cardLabel}>RECURRING THIS MONTH</Text>
-        <Text style={styles.subsAmount}>{fmt(Math.round(monthly))}</Text>
-        <Text style={styles.cardSub}>{count} active subscription{count !== 1 ? 's' : ''}</Text>
+        <Text style={styles.cardTitle}>Subscriptions</Text>
+        <Text style={styles.cardSub}>
+          {count} active · {fmt(Math.round(yearly))}/yr
+        </Text>
       </View>
-      <View style={styles.subsRight}>
-        <Text style={styles.yearlyLabel}>Yearly</Text>
-        <Text style={styles.yearlyAmount}>{fmt(Math.round(yearly))}</Text>
-        <View style={styles.chevronWrap}>
-          <Text style={styles.chevron}>›</Text>
-        </View>
+      <View style={styles.cardRight}>
+        <Text style={styles.cardAmount}>{fmt(Math.round(monthly))}</Text>
+        <Text style={styles.cardAmountSub}>per month</Text>
       </View>
+      <Ionicons name="chevron-forward" size={15} color={S.textMuted} style={{ marginLeft: 6 }} />
     </Pressable>
   );
 }
@@ -215,33 +198,37 @@ function SubsCard() {
 function InsightCard() {
   return (
     <View style={styles.insightCard}>
-      <View style={styles.insightBang}>
-        <Text style={styles.insightBangText}>!</Text>
+      <View style={styles.insightHeader}>
+        <Ionicons name="sparkles" size={13} color={S.orange} />
+        <Text style={styles.insightAiLabel}>AI Insight</Text>
       </View>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.insightLabel}>AI INSIGHT</Text>
-        <Text style={styles.insightTitle}>You spend 3× more on weekends.</Text>
-        <Text style={styles.insightSub}>Consider a weekend budget cap.</Text>
-      </View>
+      <Text style={styles.insightTitle}>You spend 3× more on weekends.</Text>
+      <Text style={styles.insightBody}>Consider setting a weekend budget cap.</Text>
     </View>
   );
 }
 
 function TransactionRow({ item, isLast }: { item: Transaction; isLast: boolean }) {
-  const initial = item.merchant.charAt(0).toUpperCase();
-  const sign    = item.type === 'income' ? '+' : '−';
+  const sign     = item.type === 'income' ? '+' : '−';
   const amtColor = item.type === 'income' ? S.green : S.text;
+
   return (
-    <View style={[styles.txRow, isLast && styles.txRowLast]}>
-      <View style={[styles.txAvatar, { backgroundColor: item.color + '18' }]}>
-        <Text style={[styles.txInitial, { color: item.color }]}>{initial}</Text>
-      </View>
+    <Pressable
+      style={({ pressed }) => [
+        styles.txRow,
+        !isLast && styles.txRowBorder,
+        pressed && { backgroundColor: '#F9F8F6' },
+      ]}
+      onPress={() => router.push('/history')}
+    >
+      <View style={[styles.txDot, { backgroundColor: item.color ?? S.textMuted }]} />
       <View style={styles.txInfo}>
         <Text style={styles.txMerchant}>{item.merchant}</Text>
         <Text style={styles.txCategory}>{item.category}</Text>
       </View>
       <Text style={[styles.txAmount, { color: amtColor }]}>{sign}{fmt(item.amount)}</Text>
-    </View>
+      <Ionicons name="chevron-forward" size={14} color={S.textMuted} />
+    </Pressable>
   );
 }
 
@@ -264,62 +251,64 @@ export default function HomeScreen() {
 
   return (
     <>
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={[
-        styles.content,
-        { paddingTop: insets.top + 16, paddingBottom: 110 },
-      ]}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Header */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.headerMonth}>{monthLabel.toUpperCase()}</Text>
-          <Text style={styles.headerGreeting}>
-            {getGreeting()}{displayName ? `, ${displayName}` : ''}.
-          </Text>
+      <ScrollView
+        style={styles.root}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 20, paddingBottom: 120 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.headerMonth}>{monthLabel.toUpperCase()}</Text>
+            <Text style={styles.headerGreeting}>
+              {getGreeting()}{displayName ? `, ${displayName}` : ''}.
+            </Text>
+          </View>
+          <Pressable style={styles.avatar} onPress={() => router.push('/settings')}>
+            <Text style={styles.avatarText}>{initials}</Text>
+          </Pressable>
         </View>
-        <Pressable style={styles.avatar} onPress={() => router.push('/settings')}>
-          <Text style={styles.avatarText}>{initials}</Text>
-        </Pressable>
-      </View>
 
-      <HeroCard onEditBudget={() => setEditBudgetVisible(true)} />
-      <SubsCard />
-      <InsightCard />
+        <HeroCard onEditBudget={() => setEditBudgetVisible(true)} />
+        <SubsCard />
+        <InsightCard />
 
-      <BudgetEditModal
-        visible={editBudgetVisible}
-        current={globalLimit}
-        currentPeriod={globalPeriod}
-        onClose={() => setEditBudgetVisible(false)}
-        onSave={(amount, period) => {
-          setGlobalLimit(amount);
-          setGlobalPeriod(period);
-        }}
-      />
+        <BudgetEditModal
+          visible={editBudgetVisible}
+          current={globalLimit}
+          currentPeriod={globalPeriod}
+          onClose={() => setEditBudgetVisible(false)}
+          onSave={(amount, period) => {
+            setGlobalLimit(amount);
+            setGlobalPeriod(period);
+          }}
+        />
 
-      {/* Recent */}
-      <View style={styles.recentHeader}>
-        <Text style={styles.recentTitle}>Recent</Text>
-        <Pressable onPress={() => router.push('/history')}>
-          <Text style={styles.recentSeeAll}>See all →</Text>
-        </Pressable>
-      </View>
-
-      {recent.length === 0 ? (
-        <View style={styles.recentEmpty}>
-          <Text style={styles.recentEmptyText}>No transactions yet. Log your first one!</Text>
+        {/* Recent */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Recent</Text>
+          <Pressable onPress={() => router.push('/history')}>
+            <Text style={styles.sectionAction}>See all</Text>
+          </Pressable>
         </View>
-      ) : (
-        <View style={styles.recentList}>
-          {recent.map((item, idx) => (
-            <TransactionRow key={item.id} item={item} isLast={idx === recent.length - 1} />
-          ))}
-        </View>
-      )}
-    </ScrollView>
+
+        {recent.length === 0 ? (
+          <View style={styles.emptyRecent}>
+            <Ionicons name="receipt-outline" size={32} color={S.textMuted} />
+            <Text style={styles.emptyRecentTitle}>No transactions yet</Text>
+            <Text style={styles.emptyRecentSub}>Tap + to log your first expense.</Text>
+          </View>
+        ) : (
+          <View style={styles.txList}>
+            {recent.map((item, idx) => (
+              <TransactionRow key={item.id} item={item} isLast={idx === recent.length - 1} />
+            ))}
+          </View>
+        )}
+      </ScrollView>
     </>
   );
 }
@@ -333,7 +322,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
-    gap: 12,
+    gap: 10,
   },
 
   // Header
@@ -341,34 +330,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 8,
   },
   headerMonth: {
-    fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: 2,
+    fontSize: 12,
+    fontWeight: '500',
     color: S.textMuted,
-    textTransform: 'uppercase',
     marginBottom: 3,
+    letterSpacing: 0.2,
   },
   headerGreeting: {
-    fontSize: 26,
+    fontSize: 24,
     fontWeight: '700',
     color: S.text,
     letterSpacing: -0.5,
-    lineHeight: 32,
   },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: S.bgDark,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: S.orange,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
 
@@ -377,256 +364,187 @@ const styles = StyleSheet.create({
     backgroundColor: S.bgDark,
     borderRadius: S.radiusXl,
     padding: 22,
-    gap: 16,
+    gap: 12,
   },
   heroTopRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  heroEyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  heroEyebrow: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.5)',
   },
   heroLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: S.textOnDarkSub,
-    textTransform: 'uppercase',
-    marginBottom: 8,
-  },
-  heroAmount: {
-    fontSize: 44,
-    fontWeight: '800',
-    color: S.textOnDark,
-    letterSpacing: -1.5,
-    lineHeight: 48,
-  },
-  heroDaysRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
-  },
-  heroDaysDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: S.orangeBright,
-  },
-  heroDays: {
     fontSize: 12,
-    color: S.textOnDarkSub,
     fontWeight: '500',
+    color: 'rgba(255,255,255,0.5)',
+    marginBottom: 2,
   },
-  ringWrap: {
-    width: 72,
-    height: 72,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ringPct: {
-    position: 'absolute',
-    fontSize: 13,
-    fontWeight: '700',
-    color: S.textOnDark,
-    letterSpacing: -0.3,
-  },
-  heroSubRow: {
+  heroBudgetPill: {
     flexDirection: 'row',
-    gap: 10,
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: S.radiusPill,
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
-  heroSubCard: {
-    flex: 1,
-    backgroundColor: S.bgDarkCard,
-    borderRadius: S.radiusMd,
-    padding: 14,
-    gap: 4,
-  },
-  heroSubCardGreen: {
-    backgroundColor: S.orangeDim,
-  },
-  heroSubEdit: {
-    fontSize: 9,
+  heroBudgetPillText: {
+    fontSize: 12,
     fontWeight: '500',
     color: 'rgba(255,255,255,0.45)',
-    marginTop: 2,
-    letterSpacing: 0.3,
   },
-  heroSubLabel: {
-    fontSize: 8,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    color: S.textOnDarkSub,
-    textTransform: 'uppercase',
+  heroAmount: {
+    fontSize: 50,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -2,
+    lineHeight: 54,
+    marginTop: -4,
   },
-  heroSubAmount: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: S.textOnDark,
-    letterSpacing: -0.5,
+  heroBar: {
+    height: 3,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: S.radiusPill,
+    overflow: 'hidden',
+    marginTop: -2,
+  },
+  heroBarFill: {
+    height: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: S.radiusPill,
+  },
+  heroMeta: {
+    fontSize: 13,
+    fontWeight: '400',
+    color: 'rgba(255,255,255,0.4)',
+    marginTop: -2,
   },
 
-  // Subs card
-  subsCard: {
+  // Card (subscriptions, etc.)
+  card: {
     backgroundColor: S.bgSurface,
-    borderRadius: S.radiusXl,
-    padding: 20,
+    borderRadius: S.radiusLg,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    ...S.shadowSm,
+    alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
   },
-  cardLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 1.8,
-    color: S.textMuted,
-    textTransform: 'uppercase',
-    marginBottom: 6,
-  },
-  subsAmount: {
-    fontSize: 28,
-    fontWeight: '800',
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '600',
     color: S.text,
-    letterSpacing: -0.8,
-    marginBottom: 4,
+    marginBottom: 3,
   },
   cardSub: {
     fontSize: 12,
     color: S.textSub,
-    fontWeight: '500',
+    fontWeight: '400',
   },
-  subsRight: {
+  cardRight: {
     alignItems: 'flex-end',
-    gap: 3,
+    marginRight: 6,
   },
-  yearlyLabel: {
-    fontSize: 11,
-    color: S.textMuted,
-    fontWeight: '500',
-  },
-  yearlyAmount: {
-    fontSize: 16,
+  cardAmount: {
+    fontSize: 17,
     fontWeight: '700',
-    color: S.amber,
+    color: S.text,
     letterSpacing: -0.3,
   },
-  chevronWrap: {
-    marginTop: 2,
-  },
-  chevron: {
-    fontSize: 20,
+  cardAmountSub: {
+    fontSize: 11,
     color: S.textMuted,
-    fontWeight: '300',
+    fontWeight: '400',
+    marginTop: 1,
   },
 
-  // AI Insight
+  // Insight
   insightCard: {
-    backgroundColor: S.bgInsight,
-    borderRadius: S.radiusXl,
-    borderWidth: 1,
-    borderColor: S.bgInsightBorder,
-    padding: 18,
+    backgroundColor: S.bgSurface,
+    borderRadius: S.radiusLg,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    gap: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
+  },
+  insightHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 14,
-  },
-  insightBang: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: S.amberSoft,
     alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 1,
-    flexShrink: 0,
+    gap: 5,
   },
-  insightBangText: {
-    color: S.amber,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  insightLabel: {
-    fontSize: 9,
+  insightAiLabel: {
+    fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 1.5,
-    color: S.amber,
-    textTransform: 'uppercase',
-    marginBottom: 5,
+    color: S.orange,
+    letterSpacing: 0.2,
   },
   insightTitle: {
     fontSize: 15,
     fontWeight: '600',
     color: S.text,
     lineHeight: 22,
-    marginBottom: 2,
   },
-  insightSub: {
+  insightBody: {
     fontSize: 13,
     color: S.textSub,
     fontWeight: '400',
-    lineHeight: 18,
+    lineHeight: 19,
   },
 
-  // Recent
-  recentHeader: {
+  // Section header
+  sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 4,
-    marginBottom: 2,
+    marginTop: 8,
+    paddingHorizontal: 2,
   },
-  recentTitle: {
-    fontSize: 18,
+  sectionTitle: {
+    fontSize: 17,
     fontWeight: '700',
     color: S.text,
     letterSpacing: -0.3,
   },
-  recentSeeAll: {
+  sectionAction: {
     fontSize: 13,
     color: S.textSub,
     fontWeight: '500',
   },
-  recentEmpty: {
+
+  // Transactions
+  txList: {
     backgroundColor: S.bgSurface,
-    borderRadius: S.radiusXl,
-    padding: 24,
-    alignItems: 'center',
-    ...S.shadowSm,
-  },
-  recentEmptyText: {
-    fontSize: 14,
-    color: S.textMuted,
-    fontWeight: '400',
-    textAlign: 'center',
-  },
-  recentList: {
-    backgroundColor: S.bgSurface,
-    borderRadius: S.radiusXl,
+    borderRadius: S.radiusLg,
     overflow: 'hidden',
-    ...S.shadowSm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
   },
   txRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 18,
     paddingVertical: 14,
-    gap: 14,
+    gap: 12,
+  },
+  txRowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: S.border,
   },
-  txRowLast: {
-    borderBottomWidth: 0,
-  },
-  txAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+  txDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     flexShrink: 0,
-  },
-  txInitial: {
-    fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: -0.2,
   },
   txInfo: {
     flex: 1,
@@ -647,6 +565,28 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: S.text,
     letterSpacing: -0.2,
+  },
+
+  // Empty recent
+  emptyRecent: {
+    backgroundColor: S.bgSurface,
+    borderRadius: S.radiusLg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
+    paddingVertical: 44,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyRecentTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: S.text,
+    letterSpacing: -0.2,
+  },
+  emptyRecentSub: {
+    fontSize: 13,
+    color: S.textMuted,
+    fontWeight: '400',
   },
 });
 
@@ -671,7 +611,7 @@ const bm = StyleSheet.create({
     gap: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 24,
     elevation: 28,
   },
@@ -702,7 +642,7 @@ const bm = StyleSheet.create({
   seg: {
     flex: 1,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: S.radiusMd,
     borderWidth: 1,
     borderColor: S.border,
     backgroundColor: S.bgPage,
@@ -724,7 +664,7 @@ const bm = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: S.bgPage,
-    borderRadius: 16,
+    borderRadius: S.radiusMd,
     borderWidth: 1,
     borderColor: S.border,
     paddingHorizontal: 16,
@@ -752,7 +692,7 @@ const bm = StyleSheet.create({
   cancelBtn: {
     flex: 1,
     paddingVertical: 16,
-    borderRadius: 999,
+    borderRadius: S.radiusPill,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: S.border,
@@ -766,7 +706,7 @@ const bm = StyleSheet.create({
   saveBtn: {
     flex: 2,
     paddingVertical: 16,
-    borderRadius: 999,
+    borderRadius: S.radiusPill,
     alignItems: 'center',
     backgroundColor: S.orange,
   },

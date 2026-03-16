@@ -53,18 +53,11 @@ const INITIAL_BUDGETS: Budget[] = [
 
 const fmt = (n: number) => '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 0 });
 
-function statusColor(spent: number, limit: number) {
+function barColor(spent: number, limit: number) {
   const r = spent / limit;
   if (r >= 1)   return S.red;
   if (r >= 0.8) return S.amber;
   return S.orange;
-}
-
-function statusBg(spent: number, limit: number) {
-  const r = spent / limit;
-  if (r >= 1)   return S.redSoft;
-  if (r >= 0.8) return S.amberSoft;
-  return S.orangeSoft;
 }
 
 // ─── Hero Card ────────────────────────────────────────────────────────────────
@@ -74,22 +67,22 @@ function HeroCard({ budgets }: { budgets: Budget[] }) {
   const totalLimit = budgets.reduce((s, b) => s + b.limit, 0);
   const overCount  = budgets.filter(b => b.spent >= b.limit).length;
   const pct        = totalLimit > 0 ? Math.min(totalSpent / totalLimit, 1) : 0;
+  const remaining  = totalLimit - totalSpent;
 
   return (
     <View style={styles.heroCard}>
-      <Text style={styles.heroLabel}>TOTAL SPENT THIS MONTH</Text>
+      <Text style={styles.heroEyebrow}>Budgets this month</Text>
       <Text style={styles.heroAmount}>{fmt(totalSpent)}</Text>
-      <Text style={styles.heroSub}>of {fmt(totalLimit)} across {budgets.length} budgets</Text>
 
-      <View style={styles.heroTrack}>
-        <View style={[styles.heroFill, { width: `${pct * 100}%` as any }]} />
+      <View style={styles.heroBar}>
+        <View style={[styles.heroBarFill, { width: `${pct * 100}%` as any }]} />
       </View>
 
       <View style={styles.heroFooter}>
-        <Text style={styles.heroRemaining}>
-          {totalSpent <= totalLimit
-            ? `${fmt(totalLimit - totalSpent)} remaining`
-            : `${fmt(totalSpent - totalLimit)} over limit`}
+        <Text style={styles.heroMeta}>
+          {remaining >= 0
+            ? `${fmt(remaining)} remaining of ${fmt(totalLimit)}`
+            : `${fmt(-remaining)} over limit`}
         </Text>
         {overCount > 0 && (
           <View style={styles.overBadge}>
@@ -104,36 +97,30 @@ function HeroCard({ budgets }: { budgets: Budget[] }) {
 // ─── Budget Row ───────────────────────────────────────────────────────────────
 
 function BudgetRow({ budget, isLast }: { budget: Budget; isLast: boolean }) {
-  const fill    = statusColor(budget.spent, budget.limit);
-  const badgeBg = statusBg(budget.spent, budget.limit);
-  const pct     = Math.min(budget.spent / budget.limit, 1);
-  const pctNum  = Math.round(pct * 100);
-  const label   = budget.spent >= budget.limit ? 'OVER' : `${pctNum}%`;
-  const initial = budget.category.charAt(0).toUpperCase();
+  const fill = barColor(budget.spent, budget.limit);
+  const pct  = Math.min(budget.spent / budget.limit, 1);
+  const over = budget.spent >= budget.limit;
 
   return (
     <View style={[styles.row, !isLast && styles.rowBorder]}>
-      {/* Icon */}
-      <View style={[styles.catIcon, { backgroundColor: budget.color + '18' }]}>
-        <Text style={[styles.catInitial, { color: budget.color }]}>{initial}</Text>
-      </View>
+      <View style={[styles.rowDot, { backgroundColor: budget.color }]} />
 
-      {/* Content */}
       <View style={styles.rowContent}>
         <View style={styles.rowTop}>
           <Text style={styles.rowCategory}>{budget.category}</Text>
-          <View style={[styles.pctBadge, { backgroundColor: badgeBg }]}>
-            <Text style={[styles.pctBadgeText, { color: fill }]}>{label}</Text>
-          </View>
+          <Text style={[styles.rowAmounts, over && { color: S.red }]}>
+            {fmt(budget.spent)}
+            <Text style={styles.rowLimit}> / {fmt(budget.limit)}</Text>
+          </Text>
         </View>
 
         <View style={styles.progressBg}>
-          <View style={[styles.progressFill, { width: `${pct * 100}%` as any, backgroundColor: fill }]} />
-        </View>
-
-        <View style={styles.rowAmounts}>
-          <Text style={styles.rowSpent}>{fmt(budget.spent)} spent</Text>
-          <Text style={styles.rowLimit}>of {fmt(budget.limit)}</Text>
+          <View
+            style={[
+              styles.progressFill,
+              { width: `${pct * 100}%` as any, backgroundColor: fill },
+            ]}
+          />
         </View>
       </View>
     </View>
@@ -154,17 +141,18 @@ function AddBudgetSheet({
   existingCategories: string[];
 }) {
   const insets = useSafeAreaInsets();
-  const [selected, setSelected]     = useState<string | null>(null);
-  const [customName, setCustomName] = useState('');
+  const [selected, setSelected]       = useState<string | null>(null);
+  const [customName, setCustomName]   = useState('');
   const [customColor, setCustomColor] = useState(S.dotGray);
-  const [amount, setAmount]         = useState('');
+  const [amount, setAmount]           = useState('');
 
   const isOther    = selected === 'Other';
   const finalName  = isOther ? customName.trim() : (selected ?? '');
-  const finalColor = isOther ? customColor : (PRESET_CATEGORIES.find(c => c.name === selected)?.color ?? S.dotGray);
+  const finalColor = isOther
+    ? customColor
+    : (PRESET_CATEGORIES.find(c => c.name === selected)?.color ?? S.dotGray);
   const canSave    = finalName.length > 0 && parseFloat(amount) > 0;
-
-  const available = PRESET_CATEGORIES.filter(c => !existingCategories.includes(c.name));
+  const available  = PRESET_CATEGORIES.filter(c => !existingCategories.includes(c.name));
 
   const reset = () => {
     setSelected(null);
@@ -193,24 +181,22 @@ function AddBudgetSheet({
       <View style={sh.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={sh.kvWrap}
-          pointerEvents="box-none"
+          style={[sh.kvWrap, { pointerEvents: 'box-none' }]}
         >
           <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
             <View style={sh.handle} />
 
             <View style={sh.titleRow}>
-              <Text style={sh.title}>Add Budget</Text>
+              <Text style={sh.title}>Add budget</Text>
               <Pressable onPress={handleClose} style={sh.closeBtn} hitSlop={14}>
-                <Text style={sh.closeBtnText}>✕</Text>
+                <Ionicons name="close" size={16} color={S.textSub} />
               </Pressable>
             </View>
 
-            {/* Category picker */}
-            <Text style={sh.fieldLabel}>CATEGORY</Text>
+            <Text style={sh.fieldLabel}>Category</Text>
             <View style={sh.pillGrid}>
               {available.length === 0 ? (
-                <Text style={sh.emptyText}>All categories have budgets already.</Text>
+                <Text style={sh.emptyText}>All categories have budgets.</Text>
               ) : (
                 available.map(cat => {
                   const on = selected === cat.name;
@@ -225,18 +211,24 @@ function AddBudgetSheet({
                           : { backgroundColor: S.bgPage, borderColor: S.border },
                       ]}
                     >
-                      <View style={[sh.pillDot, { backgroundColor: on ? 'rgba(255,255,255,0.55)' : cat.color }]} />
-                      <Text style={[sh.pillText, { color: on ? '#FFFFFF' : S.text }]}>{cat.name}</Text>
+                      <View
+                        style={[
+                          sh.pillDot,
+                          { backgroundColor: on ? 'rgba(255,255,255,0.6)' : cat.color },
+                        ]}
+                      />
+                      <Text style={[sh.pillText, { color: on ? '#FFFFFF' : S.text }]}>
+                        {cat.name}
+                      </Text>
                     </Pressable>
                   );
                 })
               )}
             </View>
 
-            {/* Custom name + color for "Other" */}
             {isOther && (
               <>
-                <Text style={sh.fieldLabel}>CATEGORY NAME</Text>
+                <Text style={sh.fieldLabel}>Name</Text>
                 <TextInput
                   style={sh.input}
                   placeholder="e.g. Hobbies, Pet, Travel..."
@@ -247,7 +239,7 @@ function AddBudgetSheet({
                   returnKeyType="next"
                 />
 
-                <Text style={sh.fieldLabel}>COLOR</Text>
+                <Text style={sh.fieldLabel}>Color</Text>
                 <View style={sh.colorRow}>
                   {COLOR_OPTIONS.map(c => (
                     <Pressable
@@ -259,15 +251,16 @@ function AddBudgetSheet({
                         customColor === c && sh.colorDotSelected,
                       ]}
                     >
-                      {customColor === c && <Text style={sh.colorCheck}>✓</Text>}
+                      {customColor === c && (
+                        <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+                      )}
                     </Pressable>
                   ))}
                 </View>
               </>
             )}
 
-            {/* Amount */}
-            <Text style={sh.fieldLabel}>MONTHLY LIMIT (₱)</Text>
+            <Text style={sh.fieldLabel}>Monthly limit (₱)</Text>
             <View style={sh.amountRow}>
               <Text style={sh.amountPrefix}>₱</Text>
               <TextInput
@@ -286,7 +279,7 @@ function AddBudgetSheet({
               onPress={handleSave}
               disabled={!canSave}
             >
-              <Text style={[sh.ctaText, !canSave && sh.ctaTextDisabled]}>Add Budget</Text>
+              <Text style={[sh.ctaText, !canSave && sh.ctaTextDisabled]}>Add budget</Text>
             </Pressable>
           </View>
         </KeyboardAvoidingView>
@@ -301,15 +294,15 @@ import { ProGate } from '@/components/shared/pro-gate';
 
 function BudgetsScreenInner() {
   const insets = useSafeAreaInsets();
-  const [budgets, setBudgets]       = useState<Budget[]>(INITIAL_BUDGETS);
-  const [sheetVisible, setSheet]    = useState(false);
+  const [budgets, setBudgets] = useState<Budget[]>(INITIAL_BUDGETS);
+  const [sheetVisible, setSheet] = useState(false);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Budgets</Text>
         <Pressable style={styles.addBtn} onPress={() => setSheet(true)}>
-          <Text style={styles.addBtnText}>+ Add</Text>
+          <Ionicons name="add" size={20} color="#FFFFFF" />
         </Pressable>
       </View>
 
@@ -328,19 +321,17 @@ function BudgetsScreenInner() {
               style={({ pressed }) => [styles.addRow, pressed && { opacity: 0.6 }]}
               onPress={() => setSheet(true)}
             >
-              <View style={styles.addRowIcon}>
-                <Ionicons name="add" size={20} color={S.textMuted} />
-              </View>
-              <Text style={styles.addRowLabel}>Add budget</Text>
+              <View style={[styles.rowDot, { backgroundColor: S.border }]} />
+              <Text style={styles.addRowLabel}>Add category</Text>
             </Pressable>
           </View>
         )}
 
         {budgets.length === 0 && (
           <View style={styles.empty}>
-            <Ionicons name="pie-chart-outline" size={40} color={S.textMuted} />
+            <Ionicons name="pie-chart-outline" size={36} color={S.textMuted} />
             <Text style={styles.emptyTitle}>No budgets yet</Text>
-            <Text style={styles.emptySub}>Tap "+ Add" to set spending limits per category.</Text>
+            <Text style={styles.emptySub}>Tap + to set spending limits per category.</Text>
           </View>
         )}
       </ScrollView>
@@ -375,7 +366,7 @@ const sh = StyleSheet.create({
     gap: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.08,
     shadowRadius: 24,
     elevation: 28,
   },
@@ -408,17 +399,10 @@ const sh = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeBtnText: {
-    fontSize: 11,
-    color: S.textSub,
-    fontWeight: '600',
-  },
   fieldLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    color: S.textMuted,
-    textTransform: 'uppercase',
+    fontSize: 12,
+    fontWeight: '600',
+    color: S.textSub,
     marginBottom: -4,
   },
   pillGrid: {
@@ -432,7 +416,7 @@ const sh = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 999,
+    borderRadius: S.radiusPill,
     borderWidth: 1.5,
   },
   pillDot: {
@@ -451,7 +435,7 @@ const sh = StyleSheet.create({
   },
   input: {
     backgroundColor: S.bgPage,
-    borderRadius: 14,
+    borderRadius: S.radiusMd,
     borderWidth: 1,
     borderColor: S.border,
     paddingHorizontal: 16,
@@ -475,20 +459,15 @@ const sh = StyleSheet.create({
     borderColor: '#FFFFFF',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.18,
+    shadowOpacity: 0.15,
     shadowRadius: 4,
     elevation: 4,
-  },
-  colorCheck: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
   },
   amountRow: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: S.bgPage,
-    borderRadius: 14,
+    borderRadius: S.radiusMd,
     borderWidth: 1,
     borderColor: S.border,
     paddingHorizontal: 16,
@@ -507,7 +486,7 @@ const sh = StyleSheet.create({
   },
   cta: {
     backgroundColor: S.orange,
-    borderRadius: 999,
+    borderRadius: S.radiusPill,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 4,
@@ -519,7 +498,6 @@ const sh = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: '#FFFFFF',
-    letterSpacing: 0.2,
   },
   ctaTextDisabled: {
     color: S.textMuted,
@@ -548,75 +526,66 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   addBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: S.orange,
-  },
-  addBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     paddingHorizontal: 20,
-    gap: 12,
+    gap: 10,
   },
 
   // Hero
   heroCard: {
     backgroundColor: S.bgDark,
     borderRadius: S.radiusXl,
-    padding: 24,
-    gap: 8,
+    padding: 22,
+    gap: 12,
   },
-  heroLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: S.textOnDarkSub,
-    textTransform: 'uppercase',
+  heroEyebrow: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.45)',
   },
   heroAmount: {
-    fontSize: 42,
+    fontSize: 46,
     fontWeight: '800',
-    color: S.textOnDark,
-    letterSpacing: -1.5,
-    lineHeight: 46,
+    color: '#FFFFFF',
+    letterSpacing: -2,
+    lineHeight: 50,
+    marginTop: -4,
   },
-  heroSub: {
-    fontSize: 12,
-    color: S.textOnDarkSub,
-    fontWeight: '400',
-    marginBottom: 6,
-  },
-  heroTrack: {
-    height: 8,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 999,
+  heroBar: {
+    height: 3,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: S.radiusPill,
     overflow: 'hidden',
+    marginTop: -2,
   },
-  heroFill: {
+  heroBarFill: {
     height: '100%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 999,
+    backgroundColor: S.orange,
+    borderRadius: S.radiusPill,
   },
   heroFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 2,
+    marginTop: -2,
   },
-  heroRemaining: {
-    fontSize: 12,
-    color: S.textOnDarkSub,
-    fontWeight: '500',
+  heroMeta: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.4)',
+    fontWeight: '400',
   },
   overBadge: {
     backgroundColor: S.red,
-    borderRadius: 999,
+    borderRadius: S.radiusPill,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 3,
   },
   overBadgeText: {
     color: '#FFFFFF',
@@ -627,37 +596,32 @@ const styles = StyleSheet.create({
   // List
   list: {
     backgroundColor: S.bgSurface,
-    borderRadius: S.radiusXl,
+    borderRadius: S.radiusLg,
     overflow: 'hidden',
-    ...S.shadowSm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 18,
-    paddingVertical: 16,
+    paddingVertical: 15,
     gap: 14,
   },
   rowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: S.border,
   },
-  catIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+  rowDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     flexShrink: 0,
-  },
-  catInitial: {
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.3,
+    marginTop: 1,
   },
   rowContent: {
     flex: 1,
-    gap: 6,
+    gap: 8,
   },
   rowTop: {
     flexDirection: 'row',
@@ -670,39 +634,26 @@ const styles = StyleSheet.create({
     color: S.text,
     letterSpacing: -0.1,
   },
-  pctBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 999,
+  rowAmounts: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: S.text,
+    letterSpacing: -0.2,
   },
-  pctBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+  rowLimit: {
+    fontSize: 13,
+    fontWeight: '400',
+    color: S.textSub,
   },
   progressBg: {
-    height: 5,
+    height: 3,
     backgroundColor: S.border,
-    borderRadius: 999,
+    borderRadius: S.radiusPill,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    borderRadius: 999,
-  },
-  rowAmounts: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  rowSpent: {
-    fontSize: 12,
-    color: S.textSub,
-    fontWeight: '500',
-  },
-  rowLimit: {
-    fontSize: 12,
-    color: S.textMuted,
-    fontWeight: '400',
+    borderRadius: S.radiusPill,
   },
 
   // Add row
@@ -715,19 +666,8 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: S.border,
   },
-  addRowIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: S.bgPage,
-    borderWidth: 1.5,
-    borderColor: S.border,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   addRowLabel: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '500',
     color: S.textMuted,
   },

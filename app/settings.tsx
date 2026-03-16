@@ -4,60 +4,80 @@ import {
   Text,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   Switch,
+  Modal,
+  TextInput,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 
-// ─── Helper row components ─────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 
-interface RowItemProps {
+type Plan = 'free' | 'pro';
+
+// ─── Mock user state ──────────────────────────────────────────────────────────
+
+const PAYDAY_OPTIONS = Array.from({ length: 28 }, (_, i) => i + 1);
+const CURRENCY_OPTIONS = ['PHP', 'USD', 'SGD', 'JPY', 'EUR'];
+
+// ─── Small primitives ─────────────────────────────────────────────────────────
+
+function SectionLabel({ label }: { label: string }) {
+  return <Text style={styles.sectionLabel}>{label}</Text>;
+}
+
+function RowItem({
+  icon,
+  label,
+  value,
+  chevron,
+  last,
+  destructive,
+  onPress,
+}: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   value?: string;
   chevron?: boolean;
   last?: boolean;
+  destructive?: boolean;
   onPress?: () => void;
-}
-
-function RowItem({ icon, label, value, chevron, last, onPress }: RowItemProps) {
+}) {
   return (
-    <TouchableOpacity
+    <Pressable
       onPress={onPress}
-      activeOpacity={onPress ? 0.6 : 1}
-      style={[styles.row, !last && styles.rowBorder]}
+      style={({ pressed }) => [styles.row, !last && styles.rowBorder, pressed && onPress && { backgroundColor: '#F9F8F6' }]}
     >
-      <View style={styles.rowIconWrap}>
-        <Ionicons name={icon} size={20} color={S.textSub} />
-      </View>
-      <Text style={styles.rowLabel}>{label}</Text>
+      <Ionicons name={icon} size={18} color={destructive ? S.red : S.textSub} style={styles.rowIcon} />
+      <Text style={[styles.rowLabel, destructive && { color: S.red }]}>{label}</Text>
       <View style={styles.rowRight}>
         {value ? <Text style={styles.rowValue}>{value}</Text> : null}
-        {chevron ? (
-          <Ionicons name="chevron-forward" size={16} color={S.textMuted} style={styles.chevron} />
-        ) : null}
+        {chevron ? <Ionicons name="chevron-forward" size={15} color={S.textMuted} /> : null}
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
-interface RowToggleProps {
+function RowToggle({
+  icon,
+  label,
+  value,
+  onChange,
+  last,
+}: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   value: boolean;
   onChange: (v: boolean) => void;
   last?: boolean;
-}
-
-function RowToggle({ icon, label, value, onChange, last }: RowToggleProps) {
+}) {
   return (
     <View style={[styles.row, !last && styles.rowBorder]}>
-      <View style={styles.rowIconWrap}>
-        <Ionicons name={icon} size={20} color={S.textSub} />
-      </View>
+      <Ionicons name={icon} size={18} color={S.textSub} style={styles.rowIcon} />
       <Text style={styles.rowLabel}>{label}</Text>
       <Switch
         value={value}
@@ -70,339 +90,475 @@ function RowToggle({ icon, label, value, onChange, last }: RowToggleProps) {
   );
 }
 
-// ─── Section label ─────────────────────────────────────────────────────────────
+// ─── Picker Modal ─────────────────────────────────────────────────────────────
 
-function SectionLabel({ label }: { label: string }) {
-  return <Text style={styles.sectionLabel}>{label}</Text>;
+function PickerModal<T extends string | number>({
+  visible,
+  title,
+  options,
+  selected,
+  onSelect,
+  onClose,
+  renderLabel,
+}: {
+  visible: boolean;
+  title: string;
+  options: T[];
+  selected: T;
+  onSelect: (v: T) => void;
+  onClose: () => void;
+  renderLabel?: (v: T) => string;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={pm.overlay} onPress={onClose}>
+        <Pressable style={[pm.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24) }]}>
+          <View style={pm.handle} />
+          <Text style={pm.title}>{title}</Text>
+          <ScrollView showsVerticalScrollIndicator={false} style={pm.scroll}>
+            {options.map((opt, idx) => {
+              const active = opt === selected;
+              const isLast = idx === options.length - 1;
+              return (
+                <Pressable
+                  key={String(opt)}
+                  style={({ pressed }) => [pm.option, !isLast && pm.optionBorder, pressed && { backgroundColor: '#F9F8F6' }]}
+                  onPress={() => { onSelect(opt); onClose(); }}
+                >
+                  <Text style={[pm.optionText, active && pm.optionTextActive]}>
+                    {renderLabel ? renderLabel(opt) : String(opt)}
+                  </Text>
+                  {active && <Ionicons name="checkmark" size={17} color={S.orange} />}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+// ─── Edit Name Modal ──────────────────────────────────────────────────────────
+
+function EditNameModal({
+  visible,
+  current,
+  onSave,
+  onClose,
+}: {
+  visible: boolean;
+  current: string;
+  onSave: (name: string) => void;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [draft, setDraft] = useState(current);
+  React.useEffect(() => { if (visible) setDraft(current); }, [visible]);
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={pm.overlay}>
+        <View style={[pm.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24) }]}>
+          <View style={pm.handle} />
+          <Text style={pm.title}>Your name</Text>
+          <TextInput
+            style={nm.input}
+            value={draft}
+            onChangeText={setDraft}
+            autoFocus
+            placeholder="Enter your name"
+            placeholderTextColor={S.textMuted}
+            returnKeyType="done"
+            onSubmitEditing={() => { onSave(draft.trim()); onClose(); }}
+          />
+          <View style={nm.btnRow}>
+            <Pressable style={nm.cancelBtn} onPress={onClose}>
+              <Text style={nm.cancelText}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              style={[nm.saveBtn, !draft.trim() && { backgroundColor: S.border }]}
+              disabled={!draft.trim()}
+              onPress={() => { onSave(draft.trim()); onClose(); }}
+            >
+              <Text style={[nm.saveText, !draft.trim() && { color: S.textMuted }]}>Save</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const [notificationsOn, setNotificationsOn] = useState(true);
+
+  const [plan,          setPlan]          = useState<Plan>('free');
+  const [name,          setName]          = useState('Josh');
+  const [payday,        setPayday]        = useState(15);
+  const [currency,      setCurrency]      = useState('PHP');
+  const [notifications, setNotifications] = useState(true);
+  const [weeklyRecap,   setWeeklyRecap]   = useState(true);
+
+  const [editNameOpen,     setEditNameOpen]     = useState(false);
+  const [paydayPickerOpen, setPaydayPickerOpen] = useState(false);
+  const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
+
+  const isPro = plan === 'pro';
+  const initials = name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
+
+  const handleSignOut = () => {
+    Alert.alert('Sign out', 'Are you sure you want to sign out?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign out', style: 'destructive', onPress: () => {} },
+    ]);
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete account',
+      'This will permanently delete your account and all your data. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => {} },
+      ],
+    );
+  };
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.backBtn}
-          hitSlop={8}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="chevron-back" size={24} color={S.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Profile & Settings</Text>
-        {/* Spacer to center title */}
-        <View style={styles.backBtn} />
+        <Pressable onPress={() => router.back()} style={styles.backBtn} hitSlop={10}>
+          <Ionicons name="chevron-back" size={22} color={S.text} />
+        </Pressable>
+        <Text style={styles.headerTitle}>Settings</Text>
+        <View style={{ width: 36 }} />
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: 40 + insets.bottom }]}
+        contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}
       >
-        {/* ── Section 1: Profile card ── */}
-        <View style={[styles.profileCard, S.shadowSm]}>
-          <View style={styles.avatarCircle}>
-            <Text style={styles.avatarInitial}>J</Text>
+        {/* ── Profile hero ── */}
+        <View style={styles.profileHero}>
+          <View style={styles.profileAvatarWrap}>
+            <Text style={styles.profileInitials}>{initials}</Text>
           </View>
           <View style={styles.profileInfo}>
-            <Text style={styles.profileName}>Josh</Text>
+            <Text style={styles.profileName}>{name}</Text>
             <Text style={styles.profileEmail}>josh@example.com</Text>
           </View>
-          <TouchableOpacity style={styles.editPill} activeOpacity={0.7}>
-            <Text style={styles.editPillText}>Edit</Text>
-          </TouchableOpacity>
+          <Pressable
+            style={({ pressed }) => [styles.editBtn, pressed && { opacity: 0.7 }]}
+            onPress={() => setEditNameOpen(true)}
+          >
+            <Ionicons name="pencil-outline" size={14} color="rgba(255,255,255,0.7)" />
+          </Pressable>
         </View>
 
-        {/* ── Section 2: Pro upgrade card ── */}
-        <View style={[styles.proCard, S.shadowMd]}>
-          <View style={styles.proLeft}>
-            <Text style={styles.proFreeBadge}>FREE PLAN</Text>
-            <Text style={styles.proTitle}>Upgrade to Pro</Text>
-            <Text style={styles.proSub}>Unlock AI insights, unlimited history & more.</Text>
+        {/* ── Plan card ── */}
+        {!isPro ? (
+          <Pressable style={styles.planCard}>
+            <View style={styles.planLeft}>
+              <View style={styles.planBadge}>
+                <Text style={styles.planBadgeText}>FREE</Text>
+              </View>
+              <Text style={styles.planTitle}>Upgrade to Pro</Text>
+              <Text style={styles.planSub}>AI insights · unlimited history · subscriptions tracker</Text>
+            </View>
+            <View style={styles.planPricing}>
+              <Text style={styles.planPrice}>₱149</Text>
+              <Text style={styles.planPriceSub}>/month</Text>
+            </View>
+          </Pressable>
+        ) : (
+          <View style={styles.proBadgeRow}>
+            <Ionicons name="checkmark-circle" size={16} color={S.orange} />
+            <Text style={styles.proBadgeText}>Pro plan · active</Text>
           </View>
-          <TouchableOpacity style={styles.proCta} activeOpacity={0.85}>
-            <Text style={styles.proCtaText}>₱149/mo →</Text>
-          </TouchableOpacity>
-        </View>
+        )}
 
-        {/* ── Section 3: Budget ── */}
-        <SectionLabel label="BUDGET" />
-        <View style={[styles.group, S.shadowSm]}>
+        {/* ── Budget ── */}
+        <SectionLabel label="Budget" />
+        <View style={styles.group}>
           <RowItem
             icon="calendar-outline"
             label="Payday"
-            value="15th of month"
+            value={`${payday}${payday === 1 ? 'st' : payday === 2 ? 'nd' : payday === 3 ? 'rd' : 'th'} of month`}
             chevron
-            onPress={() => {}}
+            onPress={() => setPaydayPickerOpen(true)}
           />
           <RowItem
             icon="wallet-outline"
-            label="Monthly budget"
-            value="₱15,000"
+            label="Default budget"
+            value="₱15,000 / month"
             chevron
             last
             onPress={() => {}}
           />
         </View>
 
-        {/* ── Section 4: Preferences ── */}
-        <SectionLabel label="PREFERENCES" />
-        <View style={[styles.group, S.shadowSm]}>
+        {/* ── Preferences ── */}
+        <SectionLabel label="Preferences" />
+        <View style={styles.group}>
           <RowItem
             icon="cash-outline"
             label="Currency"
-            value="PHP"
+            value={currency}
             chevron
-            onPress={() => {}}
+            onPress={() => setCurrencyPickerOpen(true)}
           />
           <RowToggle
             icon="notifications-outline"
             label="Notifications"
-            value={notificationsOn}
-            onChange={setNotificationsOn}
+            value={notifications}
+            onChange={setNotifications}
+          />
+          <RowToggle
+            icon="bar-chart-outline"
+            label="Weekly recap"
+            value={weeklyRecap}
+            onChange={setWeeklyRecap}
             last
           />
         </View>
 
-        {/* ── Section 5: App ── */}
-        <SectionLabel label="APP" />
-        <View style={[styles.group, S.shadowSm]}>
-          <RowItem
-            icon="star-outline"
-            label="Rate Spent"
-            chevron
-            onPress={() => {}}
-          />
-          <RowItem
-            icon="mail-outline"
-            label="Contact support"
-            chevron
-            onPress={() => {}}
-          />
-          <RowItem
-            icon="information-circle-outline"
-            label="Version"
-            value="1.0.0"
-            last
-          />
+        {/* ── App ── */}
+        <SectionLabel label="App" />
+        <View style={styles.group}>
+          <RowItem icon="star-outline"              label="Rate Monke"        chevron onPress={() => {}} />
+          <RowItem icon="mail-outline"              label="Contact support"   chevron onPress={() => {}} />
+          <RowItem icon="document-text-outline"     label="Privacy policy"    chevron onPress={() => {}} />
+          <RowItem icon="shield-checkmark-outline"  label="Terms of service"  chevron onPress={() => {}} />
+          <RowItem icon="information-circle-outline" label="Version"          value="1.0.0" last />
         </View>
 
-        {/* ── Sign out ── */}
-        <TouchableOpacity style={styles.signOutBtn} activeOpacity={0.8}>
-          <Ionicons name="log-out-outline" size={18} color={S.red} />
-          <Text style={styles.signOutText}>Sign Out</Text>
-        </TouchableOpacity>
+        {/* ── Account ── */}
+        <SectionLabel label="Account" />
+        <View style={styles.group}>
+          <RowItem
+            icon="log-out-outline"
+            label="Sign out"
+            destructive
+            onPress={handleSignOut}
+          />
+          <RowItem
+            icon="trash-outline"
+            label="Delete account"
+            destructive
+            last
+            onPress={handleDeleteAccount}
+          />
+        </View>
       </ScrollView>
+
+      {/* Pickers */}
+      <PickerModal
+        visible={paydayPickerOpen}
+        title="Payday"
+        options={PAYDAY_OPTIONS}
+        selected={payday}
+        onSelect={setPayday}
+        onClose={() => setPaydayPickerOpen(false)}
+        renderLabel={(d) => `${d}${d === 1 ? 'st' : d === 2 ? 'nd' : d === 3 ? 'rd' : 'th'} of the month`}
+      />
+      <PickerModal
+        visible={currencyPickerOpen}
+        title="Currency"
+        options={CURRENCY_OPTIONS}
+        selected={currency}
+        onSelect={setCurrency}
+        onClose={() => setCurrencyPickerOpen(false)}
+      />
+      <EditNameModal
+        visible={editNameOpen}
+        current={name}
+        onSave={setName}
+        onClose={() => setEditNameOpen(false)}
+      />
     </View>
   );
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
+// ─── Picker / name modal styles ───────────────────────────────────────────────
 
-const styles = StyleSheet.create({
-  root: {
+const pm = StyleSheet.create({
+  overlay: {
     flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  sheet: {
+    backgroundColor: S.bgSurface,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    maxHeight: '60%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 24,
+  },
+  handle: {
+    width: 36, height: 4, borderRadius: 2,
+    backgroundColor: S.border, alignSelf: 'center', marginBottom: 14,
+  },
+  title: {
+    fontSize: 18, fontWeight: '700', color: S.text,
+    letterSpacing: -0.4, marginBottom: 12,
+  },
+  scroll: { flexGrow: 0 },
+  option: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingVertical: 14, justifyContent: 'space-between',
+  },
+  optionBorder: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: S.border,
+  },
+  optionText: {
+    fontSize: 15, fontWeight: '500', color: S.text,
+  },
+  optionTextActive: {
+    color: S.orange, fontWeight: '600',
+  },
+});
+
+const nm = StyleSheet.create({
+  input: {
+    backgroundColor: S.bgPage, borderRadius: 14, borderWidth: 1,
+    borderColor: S.border, paddingHorizontal: 14, paddingVertical: 14,
+    fontSize: 17, color: S.text, fontWeight: '500',
+  },
+  btnRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  cancelBtn: {
+    flex: 1, paddingVertical: 15, borderRadius: S.radiusPill,
+    alignItems: 'center', borderWidth: 1, borderColor: S.border,
     backgroundColor: S.bgPage,
   },
+  cancelText: { fontSize: 15, fontWeight: '600', color: S.textSub },
+  saveBtn: {
+    flex: 2, paddingVertical: 15, borderRadius: S.radiusPill,
+    alignItems: 'center', backgroundColor: S.orange,
+  },
+  saveText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+});
 
-  // Header
+// ─── Screen styles ────────────────────────────────────────────────────────────
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: S.bgPage },
+
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 12,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8,
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 36, height: 36, borderRadius: 12,
+    backgroundColor: S.bgSurface, borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border, alignItems: 'center', justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: S.text,
-    letterSpacing: -0.2,
+    fontSize: 18, fontWeight: '700', color: S.text, letterSpacing: -0.4,
   },
 
-  // Scroll content
-  scrollContent: {
-    paddingHorizontal: 16,
+  content: {
+    paddingHorizontal: 16, gap: 8,
   },
 
-  // Section label
   sectionLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    color: S.textMuted,
-    textTransform: 'uppercase',
-    marginTop: 8,
-    marginBottom: 4,
-    paddingHorizontal: 4,
+    fontSize: 12, fontWeight: '600', color: S.textMuted,
+    paddingHorizontal: 4, marginTop: 4,
   },
 
-  // Profile card
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: S.bgSurface,
-    borderRadius: S.radiusXl,
-    padding: 16,
-    marginBottom: 12,
-    gap: 14,
-  },
-  avatarCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: S.bgDark,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  avatarInitial: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: S.textOnDark,
-  },
-  profileInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  profileName: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: S.text,
-  },
-  profileEmail: {
-    fontSize: 13,
-    color: S.textSub,
-  },
-  editPill: {
-    borderWidth: 1.5,
-    borderColor: S.border,
-    borderRadius: S.radiusPill,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-  },
-  editPillText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: S.text,
-  },
-
-  // Pro upgrade card
-  proCard: {
+  // Profile hero card
+  profileHero: {
     backgroundColor: S.bgDark,
     borderRadius: S.radiusXl,
     padding: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 4,
-    gap: 12,
+    gap: 14,
   },
-  proLeft: {
-    flex: 1,
-    gap: 4,
+  profileAvatarWrap: {
+    width: 52, height: 52, borderRadius: 26,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
-  proFreeBadge: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    color: S.textOnDarkSub,
-    textTransform: 'uppercase',
+  profileInitials: {
+    fontSize: 20, fontWeight: '800', color: '#FFFFFF',
   },
-  proTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: S.textOnDark,
-    letterSpacing: -0.4,
+  profileInfo: { flex: 1, gap: 3 },
+  profileName: { fontSize: 17, fontWeight: '700', color: '#FFFFFF', letterSpacing: -0.3 },
+  profileEmail: { fontSize: 13, color: 'rgba(255,255,255,0.5)', fontWeight: '400' },
+  editBtn: {
+    width: 32, height: 32, borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
-  proSub: {
-    fontSize: 13,
-    color: S.textOnDarkSub,
-    lineHeight: 18,
-  },
-  proCta: {
-    backgroundColor: S.textOnDark,
-    borderRadius: S.radiusPill,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    flexShrink: 0,
-  },
-  proCtaText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: S.bgDark,
-    whiteSpace: 'nowrap',
-  } as any,
 
-  // Group card
+  // Plan card
+  planCard: {
+    backgroundColor: S.bgSurface,
+    borderRadius: S.radiusLg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
+    padding: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  planLeft: { flex: 1, gap: 4 },
+  planBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: S.bgPage,
+    borderRadius: S.radiusPill,
+    borderWidth: 1,
+    borderColor: S.border,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  planBadgeText: {
+    fontSize: 10, fontWeight: '700', color: S.textMuted, letterSpacing: 1,
+  },
+  planTitle: { fontSize: 16, fontWeight: '700', color: S.text, letterSpacing: -0.3 },
+  planSub: { fontSize: 12, color: S.textSub, fontWeight: '400', lineHeight: 17 },
+  planPricing: { alignItems: 'flex-end' },
+  planPrice: { fontSize: 22, fontWeight: '800', color: S.orange, letterSpacing: -0.8 },
+  planPriceSub: { fontSize: 11, color: S.textMuted, fontWeight: '400' },
+
+  proBadgeRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 4,
+  },
+  proBadgeText: { fontSize: 13, fontWeight: '600', color: S.orange },
+
+  // Group
   group: {
     backgroundColor: S.bgSurface,
-    borderRadius: S.radiusXl,
+    borderRadius: S.radiusLg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
     overflow: 'hidden',
-    marginBottom: 4,
   },
 
   // Row
   row: {
-    height: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 16, paddingVertical: 14, minHeight: 50,
   },
   rowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: S.border,
   },
-  rowIconWrap: {
-    width: 28,
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  rowLabel: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '500',
-    color: S.text,
-  },
-  rowRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  rowValue: {
-    fontSize: 14,
-    color: S.textSub,
-  },
-  chevron: {
-    marginLeft: 2,
-  },
-
-  // Sign out
-  signOutBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: S.red,
-    borderRadius: S.radiusPill,
-    height: 52,
-    marginTop: 24,
-    gap: 8,
-  },
-  signOutText: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: S.red,
-  },
+  rowIcon: { marginRight: 12, width: 20, textAlign: 'center' },
+  rowLabel: { flex: 1, fontSize: 15, fontWeight: '500', color: S.text },
+  rowRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  rowValue: { fontSize: 14, color: S.textSub, fontWeight: '400' },
 });

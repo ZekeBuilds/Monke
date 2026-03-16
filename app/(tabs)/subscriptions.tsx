@@ -12,6 +12,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -233,8 +234,7 @@ function AddSubSheet({
       <View style={sh.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={sh.kvWrap}
-          pointerEvents="box-none"
+          style={[sh.kvWrap, { pointerEvents: 'box-none' }]}
         >
           <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
             <View style={sh.handle} />
@@ -247,72 +247,78 @@ function AddSubSheet({
               </Pressable>
             </View>
 
-            {/* Service name */}
-            <Text style={sh.fieldLabel}>SERVICE NAME</Text>
-            <TextInput
-              style={sh.input}
-              placeholder="Netflix, Spotify, iCloud..."
-              placeholderTextColor={S.textMuted}
-              value={name}
-              onChangeText={setName}
-              autoFocus
-              returnKeyType="next"
-            />
-
-            {/* Amount */}
-            <Text style={sh.fieldLabel}>AMOUNT (₱)</Text>
-            <TextInput
-              style={sh.input}
-              placeholder="0"
-              placeholderTextColor={S.textMuted}
-              value={amount}
-              onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
-              keyboardType="decimal-pad"
-              returnKeyType="done"
-            />
-
-            {/* Frequency */}
-            <Text style={sh.fieldLabel}>FREQUENCY</Text>
-            <View style={sh.segRow}>
-              {FREQ_OPTIONS.map((f) => (
-                <Pressable
-                  key={f}
-                  onPress={() => setFrequency(f)}
-                  style={[sh.seg, frequency === f && sh.segActive]}
-                >
-                  <Text style={[sh.segText, frequency === f && sh.segTextActive]}>{f}</Text>
-                </Pressable>
-              ))}
-            </View>
-
-            {/* Start date */}
-            <Text style={sh.fieldLabel}>START DATE</Text>
-            <CalendarPicker selected={startDate} onChange={setStartDate} />
-
-            {/* Color */}
-            <Text style={sh.fieldLabel}>COLOR</Text>
-            <View style={sh.colorRow}>
-              {COLOR_OPTIONS.map((c) => (
-                <Pressable
-                  key={c}
-                  onPress={() => setColor(c)}
-                  style={[sh.colorDot, { backgroundColor: c }, color === c && sh.colorDotSelected]}
-                >
-                  {color === c && <Text style={sh.colorCheck}>✓</Text>}
-                </Pressable>
-              ))}
-            </View>
-
-            {/* CTA */}
-            <Pressable
-              style={[sh.cta, !canSave && sh.ctaDisabled]}
-              onPress={handleSave}
-              disabled={!canSave}
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={sh.scrollContent}
             >
-              <Text style={[sh.ctaText, !canSave && sh.ctaTextDisabled]}>
-                Add Subscription
-              </Text>
-            </Pressable>
+              {/* Service name */}
+              <Text style={sh.fieldLabel}>SERVICE NAME</Text>
+              <TextInput
+                style={sh.input}
+                placeholder="Netflix, Spotify, iCloud..."
+                placeholderTextColor={S.textMuted}
+                value={name}
+                onChangeText={setName}
+                autoFocus
+                returnKeyType="next"
+              />
+
+              {/* Amount */}
+              <Text style={sh.fieldLabel}>AMOUNT (₱)</Text>
+              <TextInput
+                style={sh.input}
+                placeholder="0"
+                placeholderTextColor={S.textMuted}
+                value={amount}
+                onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+              />
+
+              {/* Frequency */}
+              <Text style={sh.fieldLabel}>FREQUENCY</Text>
+              <View style={sh.segRow}>
+                {FREQ_OPTIONS.map((f) => (
+                  <Pressable
+                    key={f}
+                    onPress={() => setFrequency(f)}
+                    style={[sh.seg, frequency === f && sh.segActive]}
+                  >
+                    <Text style={[sh.segText, frequency === f && sh.segTextActive]}>{f}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              {/* Start date */}
+              <Text style={sh.fieldLabel}>START DATE</Text>
+              <CalendarPicker selected={startDate} onChange={setStartDate} />
+
+              {/* Color */}
+              <Text style={sh.fieldLabel}>COLOR</Text>
+              <View style={sh.colorRow}>
+                {COLOR_OPTIONS.map((c) => (
+                  <Pressable
+                    key={c}
+                    onPress={() => setColor(c)}
+                    style={[sh.colorDot, { backgroundColor: c }, color === c && sh.colorDotSelected]}
+                  >
+                    {color === c && <Text style={sh.colorCheck}>✓</Text>}
+                  </Pressable>
+                ))}
+              </View>
+
+              {/* CTA */}
+              <Pressable
+                style={[sh.cta, !canSave && sh.ctaDisabled]}
+                onPress={handleSave}
+                disabled={!canSave}
+              >
+                <Text style={[sh.ctaText, !canSave && sh.ctaTextDisabled]}>
+                  Add Subscription
+                </Text>
+              </Pressable>
+            </ScrollView>
           </View>
         </KeyboardAvoidingView>
       </View>
@@ -350,8 +356,7 @@ function SubDetailSheet({
       <View style={sh.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={sh.kvWrap}
-          pointerEvents="box-none"
+          style={[sh.kvWrap, { pointerEvents: 'box-none' }]}
         >
           <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
             <View style={sh.handle} />
@@ -415,7 +420,7 @@ function HeroCard({ subs }: { subs: Sub[] }) {
 
   return (
     <View style={styles.heroCard}>
-      <Text style={styles.heroLabel}>MONTHLY TOTAL</Text>
+      <Text style={styles.heroLabel}>Monthly total</Text>
       <Text style={styles.heroAmount}>{fmt(total)}</Text>
       <View style={styles.heroFooterRow}>
         <View style={styles.heroPill}>
@@ -435,18 +440,8 @@ function HeroCard({ subs }: { subs: Sub[] }) {
 function InsightCard() {
   return (
     <View style={styles.insightCard}>
-      <View style={styles.insightIcon}>
-        <Text style={styles.insightIconText}>!</Text>
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.insightLabel}>AI INSIGHT</Text>
-        <Text style={styles.insightBody}>
-          Canva Pro is paused but renews in 3 days. No usage in 6 weeks.
-        </Text>
-        <Pressable>
-          <Text style={styles.insightAction}>Consider cancelling →</Text>
-        </Pressable>
-      </View>
+      <Text style={styles.insightLabel}>Canva Pro is paused but renews in 3 days.</Text>
+      <Text style={styles.insightBody}>No usage in 6 weeks. Consider cancelling.</Text>
     </View>
   );
 }
@@ -462,21 +457,17 @@ function SubRow({
   onPress: (sub: Sub) => void;
   isLast: boolean;
 }) {
-  const initial = sub.name.charAt(0).toUpperCase();
-
   return (
     <Pressable
       style={({ pressed }) => [
         styles.subRow,
         !isLast && styles.subRowBorder,
         !sub.active && styles.subRowPaused,
-        pressed && { backgroundColor: S.bgPage + 'aa' },
+        pressed && { opacity: 0.7 },
       ]}
       onPress={() => onPress(sub)}
     >
-      <View style={[styles.serviceIcon, { backgroundColor: sub.color + '18' }]}>
-        <Text style={[styles.serviceInitial, { color: sub.color }]}>{initial}</Text>
-      </View>
+      <View style={[styles.subDot, { backgroundColor: sub.color }]} />
 
       <View style={styles.subInfo}>
         <Text style={styles.subName}>{sub.name}</Text>
@@ -532,7 +523,7 @@ function SubscriptionsScreenInner() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Subscriptions</Text>
         <Pressable style={styles.addBtn} onPress={() => setAddVisible(true)}>
-          <Text style={styles.addBtnText}>+ Add</Text>
+          <Ionicons name="add" size={20} color="#FFFFFF" />
         </Pressable>
       </View>
 
@@ -547,17 +538,25 @@ function SubscriptionsScreenInner() {
           <Text style={styles.sectionTitle}>All subscriptions</Text>
         </View>
 
-        <View style={styles.subList}>
-          {subs.map((sub, idx) => (
-            <SubRow
-              key={sub.id}
-              sub={sub}
-              onToggle={handleToggle}
-              onPress={handleRowPress}
-              isLast={idx === subs.length - 1}
-            />
-          ))}
-        </View>
+        {subs.length === 0 ? (
+          <View style={styles.empty}>
+            <Ionicons name="repeat-outline" size={36} color={S.textMuted} />
+            <Text style={styles.emptyTitle}>No subscriptions yet</Text>
+            <Text style={styles.emptySub}>Track Netflix, Spotify, and any recurring charges.</Text>
+          </View>
+        ) : (
+          <View style={styles.subList}>
+            {subs.map((sub, idx) => (
+              <SubRow
+                key={sub.id}
+                sub={sub}
+                onToggle={handleToggle}
+                onPress={handleRowPress}
+                isLast={idx === subs.length - 1}
+              />
+            ))}
+          </View>
+        )}
       </ScrollView>
 
       <AddSubSheet
@@ -594,12 +593,17 @@ const sh = StyleSheet.create({
     borderTopRightRadius: 32,
     paddingHorizontal: 20,
     paddingTop: 10,
+    maxHeight: '92%',
     gap: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -6 },
     shadowOpacity: 0.1,
     shadowRadius: 24,
     elevation: 28,
+  },
+  scrollContent: {
+    gap: 12,
+    paddingBottom: 4,
   },
   handle: {
     width: 36,
@@ -920,41 +924,40 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
-    gap: 12,
+    gap: 10,
   },
 
   // ── Hero ─────────────────────────────────────────────────────────────────────
   heroCard: {
     backgroundColor: S.bgDark,
     borderRadius: S.radiusXl,
-    padding: 24,
-    gap: 10,
+    padding: 22,
+    gap: 12,
   },
   heroLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: S.textOnDarkSub,
-    textTransform: 'uppercase',
+    fontSize: 13,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.45)',
   },
   heroAmount: {
-    fontSize: 42,
+    fontSize: 46,
     fontWeight: '800',
-    color: S.textOnDark,
-    letterSpacing: -1.5,
-    lineHeight: 46,
+    color: '#FFFFFF',
+    letterSpacing: -2,
+    lineHeight: 50,
+    marginTop: -4,
   },
   heroFooterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 2,
+    marginTop: -2,
   },
   heroPill: {
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
-    backgroundColor: S.orangeDim,
+    backgroundColor: 'rgba(255,255,255,0.1)',
   },
   heroPillMuted: {
     backgroundColor: 'rgba(255,255,255,0.06)',
@@ -962,10 +965,10 @@ const styles = StyleSheet.create({
   heroPillText: {
     fontSize: 11,
     fontWeight: '600',
-    color: S.textOnDark,
+    color: 'rgba(255,255,255,0.7)',
   },
   heroPillTextMuted: {
-    color: S.textOnDarkSub,
+    color: 'rgba(255,255,255,0.4)',
   },
   heroYearly: {
     marginLeft: 'auto',
@@ -976,48 +979,25 @@ const styles = StyleSheet.create({
 
   // ── Insight ──────────────────────────────────────────────────────────────────
   insightCard: {
-    backgroundColor: S.bgInsight,
-    borderRadius: S.radiusXl,
-    borderWidth: 1,
-    borderColor: S.bgInsightBorder,
-    padding: 18,
-    flexDirection: 'row',
-    gap: 14,
-  },
-  insightIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: S.amberSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    marginTop: 1,
-  },
-  insightIconText: {
-    color: S.amber,
-    fontSize: 14,
-    fontWeight: '800',
+    backgroundColor: S.bgSurface,
+    borderRadius: S.radiusLg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    gap: 4,
   },
   insightLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-    color: S.amber,
-    textTransform: 'uppercase',
-    marginBottom: 5,
+    fontSize: 14,
+    fontWeight: '600',
+    color: S.text,
+    lineHeight: 21,
   },
   insightBody: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: S.text,
-    lineHeight: 20,
-    marginBottom: 8,
-  },
-  insightAction: {
     fontSize: 13,
-    fontWeight: '600',
-    color: S.amber,
+    fontWeight: '400',
+    color: S.textSub,
+    lineHeight: 19,
   },
 
   // ── Section header ────────────────────────────────────────────────────────────
@@ -1034,10 +1014,12 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   addBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: S.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   addBtnText: {
     fontSize: 13,
@@ -1048,37 +1030,30 @@ const styles = StyleSheet.create({
   // ── Sub list ─────────────────────────────────────────────────────────────────
   subList: {
     backgroundColor: S.bgSurface,
-    borderRadius: S.radiusXl,
+    borderRadius: S.radiusLg,
     overflow: 'hidden',
-    ...S.shadowSm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
   },
   subRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 18,
     paddingVertical: 15,
-    gap: 14,
+    gap: 12,
   },
   subRowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: S.border,
   },
   subRowPaused: {
-    opacity: 0.45,
+    opacity: 0.4,
   },
-
-  serviceIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+  subDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     flexShrink: 0,
-  },
-  serviceInitial: {
-    fontSize: 17,
-    fontWeight: '700',
-    letterSpacing: -0.2,
   },
 
   subInfo: {
@@ -1124,6 +1099,27 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.15,
     shadowRadius: 3,
     elevation: 2,
+  },
+
+  // Empty state
+  empty: {
+    alignItems: 'center',
+    paddingVertical: 48,
+    gap: 10,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    color: S.text,
+    letterSpacing: -0.3,
+  },
+  emptySub: {
+    fontSize: 14,
+    color: S.textMuted,
+    fontWeight: '400',
+    textAlign: 'center',
+    lineHeight: 21,
+    paddingHorizontal: 32,
   },
 });
 

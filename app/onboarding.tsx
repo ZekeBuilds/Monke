@@ -65,9 +65,9 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
         {/* Logo lockup */}
         <View style={s.logoRow}>
           <View style={s.logoMark}>
-            <Text style={s.logoMarkText}>S</Text>
+            <Text style={s.logoMarkText}>M</Text>
           </View>
-          <Text style={s.logoName}>spent</Text>
+          <Text style={s.logoName}>monke</Text>
         </View>
 
         {/* Heading */}

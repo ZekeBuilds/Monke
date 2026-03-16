@@ -10,6 +10,7 @@ import {
   Modal,
   ScrollView,
   Dimensions,
+  Keyboard,
 } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -23,7 +24,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { Audio } from 'expo-av';
+import {
+  useAudioRecorder,
+  RecordingPresets,
+  setAudioModeAsync,
+  requestRecordingPermissionsAsync,
+} from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,6 +39,8 @@ import { saveTransaction } from '@/lib/storage/transactions';
 import { scheduleAllNotifications } from '@/lib/notifications/triggers';
 import { useAccountStore } from '@/stores/account-store';
 import type { ParsedEntry, InputMode } from '@/types';
+
+type TxType = 'expense' | 'income';
 
 const SCREEN = Dimensions.get('window');
 
@@ -81,7 +89,6 @@ function ReceiptScanner({
     try {
       await cameraRef.current.takePictureAsync({ quality: 0.7 });
       // TODO: send photo to OCR/AI endpoint → parse receipt
-      // For now: mock result after brief delay
       setTimeout(() => {
         onResult('jollibee 199');
         setScanning(false);
@@ -111,15 +118,12 @@ function ReceiptScanner({
 
   return (
     <View style={sc.root}>
-      {/* Live camera feed */}
       <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" />
 
-      {/* Dark overlay outside viewfinder */}
       <View style={sc.overlayTop} />
       <View style={sc.overlayRow}>
         <View style={sc.overlaySide} />
         <View style={sc.finder}>
-          {/* Corner brackets */}
           <View style={[sc.corner, sc.cornerTL]}>
             <View style={[sc.cornerH, { backgroundColor: S.orange }]} />
             <View style={[sc.cornerV, { backgroundColor: S.orange }]} />
@@ -137,14 +141,12 @@ function ReceiptScanner({
             <View style={[sc.cornerV, sc.cornerVR, { backgroundColor: S.orange }]} />
           </View>
 
-          {/* Animated scan line */}
           <Animated.View style={[sc.scanLine, scanLineStyle]} />
         </View>
         <View style={sc.overlaySide} />
       </View>
       <View style={sc.overlayBottom} />
 
-      {/* Top bar */}
       <View style={[sc.topBar, { top: insets.top + 12 }]}>
         <Pressable onPress={onClose} hitSlop={16} style={sc.topBtn}>
           <Ionicons name="close" size={20} color="#FFFFFF" />
@@ -153,7 +155,6 @@ function ReceiptScanner({
         <View style={{ width: 40 }} />
       </View>
 
-      {/* Bottom controls */}
       <View style={[sc.bottomBar, { paddingBottom: insets.bottom + 24 }]}>
         <Text style={sc.instruction}>Point camera at your receipt</Text>
         <Pressable
@@ -172,9 +173,10 @@ function ReceiptScanner({
 // ─── Voice Input ──────────────────────────────────────────────────────────────
 
 function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; onCancel: () => void }) {
-  const [recording, setRecording] = useState<Audio.Recording | null>(null);
-  const [seconds, setSeconds] = useState(0);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [recording,  setRecording]  = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [seconds,    setSeconds]    = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const ring1 = useSharedValue(1);
@@ -201,42 +203,34 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
   const r2Style = useAnimatedStyle(() => ({ transform: [{ scale: ring2.value }], opacity: 0.08 }));
 
   const startRecording = async () => {
-    const { granted } = await Audio.requestPermissionsAsync();
+    const { granted } = await requestRecordingPermissionsAsync();
     if (!granted) return;
-
-    await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-    const { recording: rec } = await Audio.Recording.createAsync(
-      Audio.RecordingOptionsPresets.HIGH_QUALITY,
-    );
-    setRecording(rec);
+    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+    await recorder.prepareToRecordAsync();
+    recorder.record();
+    setRecording(true);
     setSeconds(0);
     startPulse();
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-    timerRef.current = setInterval(() => setSeconds(s => s + 1), 1000);
+    timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
   };
 
   const stopRecording = async () => {
-    if (!recording) return;
     if (timerRef.current) clearInterval(timerRef.current);
     stopPulse();
+    setRecording(false);
     setProcessing(true);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
-    await recording.stopAndUnloadAsync();
-    // TODO: send recording.getURI() to Whisper / speech-to-text API
-    // Mock result after brief "processing" delay
-    setTimeout(() => {
-      setProcessing(false);
-      onResult('jollibee 199');
-    }, 800);
+    await recorder.stop();
+    // TODO: send recorder.uri to speech-to-text API (requires dev build)
+    setTimeout(() => { setProcessing(false); onResult(''); }, 600);
   };
 
   useEffect(() => {
     startRecording();
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
-      recording?.stopAndUnloadAsync().catch(() => null);
+      recorder.stop().catch(() => null);
     };
   }, []);
 
@@ -248,6 +242,7 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
         <View style={vo.processingWrap}>
           <Ionicons name="sparkles-outline" size={32} color={S.orange} />
           <Text style={vo.processingText}>Processing...</Text>
+          <Text style={vo.processingNote}>Voice transcription requires a dev build</Text>
         </View>
       ) : (
         <>
@@ -262,7 +257,6 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
           <Text style={vo.hint}>Tap to stop recording</Text>
         </>
       )}
-
       <Pressable onPress={onCancel} style={vo.cancelBtn} hitSlop={12}>
         <Text style={vo.cancelText}>Cancel</Text>
       </Pressable>
@@ -274,13 +268,15 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
 
 export default function ModalScreen() {
   const insets = useSafeAreaInsets();
-  const [visible, setVisible]             = useState(true);
-  const [mode, setMode]                   = useState<InputMode>('text');
-  const [text, setText]                   = useState('');
-  const [parsedEntries, setParsedEntries] = useState<ParsedEntry[]>([]);
+  const [visible,         setVisible]         = useState(true);
+  const [mode,            setMode]            = useState<InputMode>('text');
+  const [text,            setText]            = useState('');
+  const [parsedEntries,   setParsedEntries]   = useState<ParsedEntry[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<string | undefined>();
+  const [txType,          setTxType]          = useState<TxType>('expense');
+  const [logged,          setLogged]          = useState(false);
 
-  const accounts      = useAccountStore((s) => s.accounts);
+  const accounts       = useAccountStore((s) => s.accounts);
   const defaultAccount = useAccountStore((s) => s.getDefault());
 
   // Set default account once loaded
@@ -300,6 +296,19 @@ export default function ModalScreen() {
     return () => clearTimeout(timer);
   }, [text, selectedAccountId]);
 
+  const isExpense = txType === 'expense';
+  const typeColor = isExpense ? S.red : S.green;
+
+  const handleTextChange = (val: string) => {
+    setText(val);
+    const lower = val.toLowerCase();
+    if (val.trimStart().startsWith('+') || lower.includes('income') || lower.includes('salary') || lower.includes('freelance')) {
+      setTxType('income');
+    } else if (val.trimStart().startsWith('-') || lower.includes('expense')) {
+      setTxType('expense');
+    }
+  };
+
   const handleClose = useCallback(() => {
     setVisible(false);
     setTimeout(() => router.back(), 320);
@@ -307,7 +316,8 @@ export default function ModalScreen() {
 
   const handleLog = useCallback(async () => {
     if (parsedEntries.length === 0) return;
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Keyboard.dismiss();
+    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     for (const entry of parsedEntries) {
       saveTransaction({
         rawText:   text,
@@ -315,7 +325,7 @@ export default function ModalScreen() {
         category:  entry.category,
         amount:    entry.amount,
         quantity:  entry.quantity,
-        type:      entry.type,
+        type:      txType,
         accountId: entry.accountId ?? selectedAccountId ?? '',
         date:      entry.date,
         status:    'parsed',
@@ -324,10 +334,13 @@ export default function ModalScreen() {
         color:     entry.color,
       });
     }
-    // Reschedule notifications after every log (nudge, budget warning, etc.)
     scheduleAllNotifications().catch(() => null);
-    handleClose();
-  }, [parsedEntries, text, selectedAccountId, handleClose]);
+    setLogged(true);
+    setTimeout(() => {
+      setVisible(false);
+      setTimeout(() => router.back(), 320);
+    }, 700);
+  }, [parsedEntries, text, txType, selectedAccountId]);
 
   const handleVoiceResult = useCallback((result: string) => {
     setText(result);
@@ -358,15 +371,30 @@ export default function ModalScreen() {
           <View style={styles.modalRoot}>
             <KeyboardAvoidingView
               behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-              style={styles.kvWrap}
-              pointerEvents="box-none"
+              style={[styles.kvWrap, { pointerEvents: 'box-none' }]}
             >
               <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24) }]}>
                 <View style={styles.handle} />
 
-                {/* Title */}
+                {/* Type toggle + close */}
                 <View style={styles.titleRow}>
-                  <Text style={styles.title}>Log expense</Text>
+                  <View style={styles.typeSwitch}>
+                    {(['expense', 'income'] as TxType[]).map((t) => {
+                      const active = txType === t;
+                      const color  = t === 'expense' ? S.red : S.green;
+                      return (
+                        <Pressable
+                          key={t}
+                          onPress={() => setTxType(t)}
+                          style={[styles.typeSeg, active && { backgroundColor: color }]}
+                        >
+                          <Text style={[styles.typeSegText, active && styles.typeSegTextActive]}>
+                            {t === 'expense' ? '− Expense' : '+ Income'}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                   <Pressable
                     onPress={handleClose}
                     style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.55 }]}
@@ -403,12 +431,11 @@ export default function ModalScreen() {
                       placeholder="jollibee 150, grab 90..."
                       placeholderTextColor={S.textMuted}
                       value={text}
-                      onChangeText={setText}
+                      onChangeText={handleTextChange}
                       autoFocus
                       multiline
                       returnKeyType="done"
                     />
-
 
                     {first ? (
                       <Animated.View entering={FadeIn.duration(200)} style={styles.preview}>
@@ -429,8 +456,8 @@ export default function ModalScreen() {
                                 </Text>
                               </View>
                             )}
-                            <Text style={styles.previewAmount}>
-                              ₱{parsedEntries.reduce((s, e) => s + e.amount, 0).toLocaleString('en-PH')}
+                            <Text style={[styles.previewAmount, { color: typeColor }]}>
+                              {isExpense ? '−' : '+'} ₱{parsedEntries.reduce((s, e) => s + e.amount, 0).toLocaleString('en-PH')}
                             </Text>
                           </View>
                         </View>
@@ -467,25 +494,35 @@ export default function ModalScreen() {
                   ))}
                 </ScrollView>
 
-                {/* ── Log button ── */}
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.logBtn,
-                    !isLogging && styles.logBtnDisabled,
-                    pressed && isLogging && { opacity: 0.85 },
-                  ]}
-                  onPress={handleLog}
-                  disabled={!isLogging}
-                >
-                  <Text style={[styles.logBtnText, !isLogging && styles.logBtnTextDisabled]}>
-                    {first?.type === 'income' ? 'Log income' : multiCount > 1 ? `Log ${multiCount} entries` : 'Log expense'}
-                  </Text>
-                  <Ionicons
-                    name="arrow-up"
-                    size={16}
-                    color={isLogging ? '#FFFFFF' : S.textMuted}
-                  />
-                </Pressable>
+                {/* ── Log button / success ── */}
+                {logged ? (
+                  <Animated.View entering={FadeIn.duration(100)} style={styles.logBtnSuccess}>
+                    <Ionicons name="checkmark" size={24} color="#FFFFFF" />
+                  </Animated.View>
+                ) : (
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.logBtn,
+                      !isLogging && styles.logBtnDisabled,
+                      pressed && isLogging && { opacity: 0.85 },
+                    ]}
+                    onPress={handleLog}
+                    disabled={!isLogging}
+                  >
+                    <Text style={[styles.logBtnText, !isLogging && styles.logBtnTextDisabled]}>
+                      {first?.type === 'income' || txType === 'income'
+                        ? 'Log income'
+                        : multiCount > 1
+                        ? `Log ${multiCount} entries`
+                        : 'Log expense'}
+                    </Text>
+                    <Ionicons
+                      name="arrow-up"
+                      size={16}
+                      color={isLogging ? '#FFFFFF' : S.textMuted}
+                    />
+                  </Pressable>
+                )}
               </View>
             </KeyboardAvoidingView>
           </View>
@@ -521,8 +558,26 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
-  title: {
-    fontSize: 22, fontWeight: '700', color: S.text, letterSpacing: -0.5,
+  typeSwitch: {
+    flexDirection: 'row',
+    backgroundColor: S.bgPage,
+    borderRadius: S.radiusPill,
+    borderWidth: 1,
+    borderColor: S.border,
+    padding: 3,
+    gap: 2,
+  },
+  typeSeg: {
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: S.radiusPill,
+    alignItems: 'center',
+  },
+  typeSegText: {
+    fontSize: 12, fontWeight: '600', color: S.textMuted,
+  },
+  typeSegTextActive: {
+    color: '#FFFFFF',
   },
   closeBtn: {
     width: 28, height: 28, borderRadius: 14,
@@ -593,6 +648,12 @@ const styles = StyleSheet.create({
   logBtnDisabled: { backgroundColor: S.border },
   logBtnText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.1 },
   logBtnTextDisabled: { color: S.textMuted },
+
+  logBtnSuccess: {
+    alignItems: 'center', justifyContent: 'center',
+    paddingVertical: 16, borderRadius: 18,
+    backgroundColor: S.green,
+  },
 });
 
 // ─── Receipt scanner styles ───────────────────────────────────────────────────
@@ -603,7 +664,6 @@ const OVERLAY_V = (SCREEN.height - FINDER_H) / 2;
 const sc = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
 
-  // Overlay panels that darken outside the viewfinder
   overlayTop: {
     position: 'absolute', top: 0, left: 0, right: 0,
     height: OVERLAY_V, backgroundColor: 'rgba(0,0,0,0.62)',
@@ -618,13 +678,11 @@ const sc = StyleSheet.create({
     top: OVERLAY_V + FINDER_H, backgroundColor: 'rgba(0,0,0,0.62)',
   },
 
-  // Viewfinder
   finder: {
     width: FINDER_W, height: FINDER_H,
     borderRadius: 16, overflow: 'hidden',
   },
 
-  // Corner brackets
   corner: { position: 'absolute', width: CORNER, height: CORNER },
   cornerTL: { top: 0, left: 0 },
   cornerTR: { top: 0, right: 0 },
@@ -635,7 +693,6 @@ const sc = StyleSheet.create({
   cornerV: { position: 'absolute', top: 0, left: 0, width: CORNER_T, height: CORNER, borderRadius: 2 },
   cornerVR: { left: undefined, right: 0 },
 
-  // Scan line
   scanLine: {
     position: 'absolute', left: 8, right: 8, height: 2, borderRadius: 1,
     backgroundColor: S.orange,
@@ -643,7 +700,6 @@ const sc = StyleSheet.create({
     shadowOpacity: 0.9, shadowRadius: 6, elevation: 6,
   },
 
-  // Top bar
   topBar: {
     position: 'absolute', left: 0, right: 0,
     flexDirection: 'row', alignItems: 'center',
@@ -656,7 +712,6 @@ const sc = StyleSheet.create({
   },
   topLabel: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', letterSpacing: -0.3 },
 
-  // Bottom controls
   bottomBar: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     alignItems: 'center', gap: 16,
@@ -674,7 +729,6 @@ const sc = StyleSheet.create({
   },
   scanningLabel: { fontSize: 13, color: S.orange, fontWeight: '600' },
 
-  // Permission screen
   permWrap: {
     flex: 1, backgroundColor: '#0A0A0A',
     alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 40,
@@ -714,6 +768,7 @@ const vo = StyleSheet.create({
   hint: { fontSize: 13, color: S.textSub, fontWeight: '400' },
   cancelBtn: { paddingVertical: 4 },
   cancelText: { fontSize: 13, color: S.textMuted, fontWeight: '500' },
-  processingWrap: { alignItems: 'center', gap: 12, paddingVertical: 28 },
+  processingWrap: { alignItems: 'center', gap: 8, paddingVertical: 28 },
   processingText: { fontSize: 16, fontWeight: '600', color: S.text },
+  processingNote: { fontSize: 12, color: S.textMuted, fontWeight: '400', textAlign: 'center' },
 });
