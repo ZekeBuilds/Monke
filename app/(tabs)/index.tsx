@@ -14,31 +14,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 import { ProgressRing } from '@/components/ui/progress-ring';
+import { useSafeToSpend } from '@/hooks/use-safe-to-spend';
+import { useUserStore } from '@/stores/user-store';
+import { useBudgetStore } from '@/stores/budget-store';
+import { useTransactionStore } from '@/stores/transaction-store';
+import { useSubscriptionStore } from '@/stores/subscription-store';
+import type { BudgetPeriod, Transaction } from '@/types';
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
+// ─── Constants ────────────────────────────────────────────────────────────────
 
-const USER = { name: 'Josh', initials: 'J' };
-
-type BudgetPeriod = 'Daily' | 'Weekly' | 'Monthly';
 const PERIOD_OPTIONS: BudgetPeriod[] = ['Daily', 'Weekly', 'Monthly'];
-
-const DEFAULT_BUDGET = 15000;
-const DEFAULT_PERIOD: BudgetPeriod = 'Monthly';
-const SPENT = 2248;
-const DAYS_LEFT = 20;
-const MONTH = 'March 2026';
-
-const SUBSCRIPTIONS = {
-  monthly: 1875,
-  count: 5,
-  yearly: 22500,
-};
-
-const RECENT = [
-  { id: '1', merchant: 'Starbucks', category: 'Coffee', amount: 185, color: S.dotAmber },
-  { id: '2', merchant: 'Jollibee', category: 'Food & Dining', amount: 199, color: S.dotRed },
-  { id: '3', merchant: 'Grab', category: 'Transport', amount: 145, color: S.dotBlue },
-];
+const MONTH_NAMES = ['January','February','March','April','May','June',
+  'July','August','September','October','November','December'];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -153,11 +140,11 @@ function BudgetEditModal({
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function HeroCard({ budget, period, onEditBudget }: { budget: number; period: BudgetPeriod; onEditBudget: () => void }) {
-  const budgetUsed = SPENT / budget;
-  const pct = Math.round(Math.min(budgetUsed, 1) * 100);
-  const safeToSpend = Math.max(budget - SPENT, 0);
-  const amountColor = heroAmountColor(budgetUsed);
+function HeroCard({ onEditBudget }: { onEditBudget: () => void }) {
+  const { safeToSpend, spent, limit, period, daysLeft, percentUsed, isWarning, isDanger } = useSafeToSpend();
+  const pct        = Math.round(percentUsed * 100);
+  const dotColor   = isDanger ? '#F87171' : isWarning ? '#FCD34D' : S.orangeBright;
+
   return (
     <View style={styles.heroCard}>
       <View style={styles.heroTopRow}>
@@ -165,13 +152,13 @@ function HeroCard({ budget, period, onEditBudget }: { budget: number; period: Bu
           <Text style={styles.heroLabel}>SAFE TO SPEND</Text>
           <Text style={styles.heroAmount}>{fmt(safeToSpend)}</Text>
           <View style={styles.heroDaysRow}>
-            <View style={[styles.heroDaysDot, { backgroundColor: amountColor }]} />
-            <Text style={styles.heroDays}>{DAYS_LEFT} days until payday · {pct}% used</Text>
+            <View style={[styles.heroDaysDot, { backgroundColor: dotColor }]} />
+            <Text style={styles.heroDays}>{daysLeft} days left · {pct}% used</Text>
           </View>
         </View>
         <View style={styles.ringWrap}>
           <ProgressRing
-            progress={Math.min(budgetUsed, 1)}
+            progress={percentUsed}
             size={72}
             strokeWidth={5}
             trackColor="rgba(0,0,0,0.2)"
@@ -184,14 +171,14 @@ function HeroCard({ budget, period, onEditBudget }: { budget: number; period: Bu
       <View style={styles.heroSubRow}>
         <View style={styles.heroSubCard}>
           <Text style={styles.heroSubLabel}>SPENT</Text>
-          <Text style={styles.heroSubAmount}>{fmt(SPENT)}</Text>
+          <Text style={styles.heroSubAmount}>{fmt(spent)}</Text>
         </View>
         <Pressable
           style={({ pressed }) => [styles.heroSubCard, styles.heroSubCardGreen, pressed && { opacity: 0.8 }]}
           onPress={onEditBudget}
         >
           <Text style={[styles.heroSubLabel, { color: S.orangeBright }]}>{period.toUpperCase()} BUDGET</Text>
-          <Text style={[styles.heroSubAmount, { color: '#FFFFFF' }]}>{fmt(budget)}</Text>
+          <Text style={[styles.heroSubAmount, { color: '#FFFFFF' }]}>{fmt(limit)}</Text>
           <Text style={styles.heroSubEdit}>tap to edit</Text>
         </Pressable>
       </View>
@@ -200,6 +187,10 @@ function HeroCard({ budget, period, onEditBudget }: { budget: number; period: Bu
 }
 
 function SubsCard() {
+  const monthly = useSubscriptionStore((s) => s.getMonthlyTotal());
+  const yearly  = useSubscriptionStore((s) => s.getYearlyTotal());
+  const count   = useSubscriptionStore((s) => s.getActive().length);
+
   return (
     <Pressable
       style={({ pressed }) => [styles.subsCard, pressed && { opacity: 0.88 }]}
@@ -207,12 +198,12 @@ function SubsCard() {
     >
       <View style={{ flex: 1 }}>
         <Text style={styles.cardLabel}>RECURRING THIS MONTH</Text>
-        <Text style={styles.subsAmount}>{fmt(SUBSCRIPTIONS.monthly)}</Text>
-        <Text style={styles.cardSub}>{SUBSCRIPTIONS.count} active subscriptions</Text>
+        <Text style={styles.subsAmount}>{fmt(Math.round(monthly))}</Text>
+        <Text style={styles.cardSub}>{count} active subscription{count !== 1 ? 's' : ''}</Text>
       </View>
       <View style={styles.subsRight}>
         <Text style={styles.yearlyLabel}>Yearly</Text>
-        <Text style={styles.yearlyAmount}>{fmt(SUBSCRIPTIONS.yearly)}</Text>
+        <Text style={styles.yearlyAmount}>{fmt(Math.round(yearly))}</Text>
         <View style={styles.chevronWrap}>
           <Text style={styles.chevron}>›</Text>
         </View>
@@ -236,8 +227,10 @@ function InsightCard() {
   );
 }
 
-function TransactionRow({ item, isLast }: { item: (typeof RECENT)[number]; isLast: boolean }) {
+function TransactionRow({ item, isLast }: { item: Transaction; isLast: boolean }) {
   const initial = item.merchant.charAt(0).toUpperCase();
+  const sign    = item.type === 'income' ? '+' : '−';
+  const amtColor = item.type === 'income' ? S.green : S.text;
   return (
     <View style={[styles.txRow, isLast && styles.txRowLast]}>
       <View style={[styles.txAvatar, { backgroundColor: item.color + '18' }]}>
@@ -247,7 +240,7 @@ function TransactionRow({ item, isLast }: { item: (typeof RECENT)[number]; isLas
         <Text style={styles.txMerchant}>{item.merchant}</Text>
         <Text style={styles.txCategory}>{item.category}</Text>
       </View>
-      <Text style={styles.txAmount}>−{fmt(item.amount)}</Text>
+      <Text style={[styles.txAmount, { color: amtColor }]}>{sign}{fmt(item.amount)}</Text>
     </View>
   );
 }
@@ -255,10 +248,19 @@ function TransactionRow({ item, isLast }: { item: (typeof RECENT)[number]; isLas
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function HomeScreen() {
-  const insets = useSafeAreaInsets();
-  const [budget, setBudget] = useState(DEFAULT_BUDGET);
-  const [budgetPeriod, setBudgetPeriod] = useState<BudgetPeriod>(DEFAULT_PERIOD);
+  const insets    = useSafeAreaInsets();
   const [editBudgetVisible, setEditBudgetVisible] = useState(false);
+
+  const displayName   = useUserStore((s) => s.displayName);
+  const globalLimit   = useBudgetStore((s) => s.globalLimit);
+  const globalPeriod  = useBudgetStore((s) => s.globalPeriod);
+  const setGlobalLimit  = useBudgetStore((s) => s.setGlobalLimit);
+  const setGlobalPeriod = useBudgetStore((s) => s.setGlobalPeriod);
+  const recent        = useTransactionStore((s) => s.getRecent(3));
+
+  const now         = new Date();
+  const monthLabel  = `${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`;
+  const initials    = displayName ? displayName.charAt(0).toUpperCase() : '?';
 
   return (
     <>
@@ -273,44 +275,50 @@ export default function HomeScreen() {
       {/* Header */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerMonth}>{MONTH.toUpperCase()}</Text>
+          <Text style={styles.headerMonth}>{monthLabel.toUpperCase()}</Text>
           <Text style={styles.headerGreeting}>
-            {getGreeting()}, {USER.name}.
+            {getGreeting()}{displayName ? `, ${displayName}` : ''}.
           </Text>
         </View>
         <Pressable style={styles.avatar} onPress={() => router.push('/settings')}>
-          <Text style={styles.avatarText}>{USER.initials}</Text>
+          <Text style={styles.avatarText}>{initials}</Text>
         </Pressable>
       </View>
 
-      <HeroCard budget={budget} period={budgetPeriod} onEditBudget={() => setEditBudgetVisible(true)} />
+      <HeroCard onEditBudget={() => setEditBudgetVisible(true)} />
       <SubsCard />
       <InsightCard />
 
       <BudgetEditModal
         visible={editBudgetVisible}
-        current={budget}
-        currentPeriod={budgetPeriod}
+        current={globalLimit}
+        currentPeriod={globalPeriod}
         onClose={() => setEditBudgetVisible(false)}
         onSave={(amount, period) => {
-          setBudget(amount);
-          setBudgetPeriod(period);
+          setGlobalLimit(amount);
+          setGlobalPeriod(period);
         }}
       />
 
       {/* Recent */}
       <View style={styles.recentHeader}>
         <Text style={styles.recentTitle}>Recent</Text>
-        <Pressable onPress={() => router.push('/(tabs)/accounts')}>
+        <Pressable onPress={() => router.push('/history')}>
           <Text style={styles.recentSeeAll}>See all →</Text>
         </Pressable>
       </View>
 
-      <View style={styles.recentList}>
-        {RECENT.map((item, idx) => (
-          <TransactionRow key={item.id} item={item} isLast={idx === RECENT.length - 1} />
-        ))}
-      </View>
+      {recent.length === 0 ? (
+        <View style={styles.recentEmpty}>
+          <Text style={styles.recentEmptyText}>No transactions yet. Log your first one!</Text>
+        </View>
+      ) : (
+        <View style={styles.recentList}>
+          {recent.map((item, idx) => (
+            <TransactionRow key={item.id} item={item} isLast={idx === recent.length - 1} />
+          ))}
+        </View>
+      )}
     </ScrollView>
     </>
   );
@@ -575,6 +583,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: S.textSub,
     fontWeight: '500',
+  },
+  recentEmpty: {
+    backgroundColor: S.bgSurface,
+    borderRadius: S.radiusXl,
+    padding: 24,
+    alignItems: 'center',
+    ...S.shadowSm,
+  },
+  recentEmptyText: {
+    fontSize: 14,
+    color: S.textMuted,
+    fontWeight: '400',
+    textAlign: 'center',
   },
   recentList: {
     backgroundColor: S.bgSurface,
