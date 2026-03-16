@@ -1,0 +1,113 @@
+/**
+ * Tier 1 — Local rule-based parser.
+ *
+ * Cost: ₱0  |  Speed: <1ms  |  Target coverage: ~50–60%
+ *
+ * Handles:
+ *  - Single entries:  "jollibee 150", "grab 90", "₱185 starbucks"
+ *  - Tagalog-English: "sahod 15000", "bayad meralco 500"
+ *  - Income:          "salary 30000", "sweldo 15k"
+ *  - Amounts with K:  "15k", "1.5k"
+ *  - Comma lists handled upstream by the orchestrator (split before calling)
+ */
+
+import { MERCHANT_LOOKUP } from '@/constants/merchants-seed';
+import { getCategoryColor } from '@/constants/categories';
+import type { ParsedEntry } from '@/types';
+
+// ─── Income keywords (Tagalog + English) ──────────────────────────────────────
+
+const INCOME_KEYWORDS = [
+  'salary', 'sahod', 'sweldo', 'income', 'kita',
+  'bonus', 'allowance', 'dividends', 'freelance',
+  'bayad received', 'natanggap', 'received', 'refund',
+  'cashback', 'commission', 'overtime', 'ot pay',
+];
+
+// ─── Amount regex ─────────────────────────────────────────────────────────────
+// Matches: ₱150  |  150  |  1,500  |  1500.50  |  15k  |  1.5k
+
+const AMOUNT_RE = /₱?([\d,]+(?:\.\d{1,2})?k?)/gi;
+
+function parseAmount(raw: string): number {
+  const clean = raw.replace(/[₱,]/g, '').toLowerCase();
+  if (clean.endsWith('k')) return parseFloat(clean) * 1000;
+  return parseFloat(clean);
+}
+
+function extractAmounts(text: string): number[] {
+  return [...text.matchAll(AMOUNT_RE)]
+    .map((m) => parseAmount(m[1]))
+    .filter((n) => !isNaN(n) && n > 0);
+}
+
+// ─── Merchant resolver ────────────────────────────────────────────────────────
+// Iterates all aliases and picks the longest match (most specific).
+
+function resolveMerchant(text: string) {
+  let best: { alias: string; entry: (typeof MERCHANT_LOOKUP)[string] } | null = null;
+
+  for (const alias of Object.keys(MERCHANT_LOOKUP)) {
+    if (text.includes(alias)) {
+      if (!best || alias.length > best.alias.length) {
+        best = { alias, entry: MERCHANT_LOOKUP[alias] };
+      }
+    }
+  }
+
+  return best ? best.entry : null;
+}
+
+// ─── Main export ──────────────────────────────────────────────────────────────
+
+export function parseWithTier1(
+  rawInput: string,
+  defaultAccountId?: string,
+): ParsedEntry | null {
+  const normalized = rawInput.toLowerCase().trim();
+  if (!normalized) return null;
+
+  // ── 1. Detect income ──────────────────────────────────────────────────────
+  const isIncome = INCOME_KEYWORDS.some((kw) => normalized.includes(kw));
+
+  // ── 2. Extract amount ─────────────────────────────────────────────────────
+  const amounts = extractAmounts(normalized);
+  if (amounts.length === 0) return null;
+
+  // Use the last number — user typically writes "jollibee meal deal 150" (amount at end)
+  // but also handles "₱150 jollibee" (amount at start)
+  const amount = amounts[amounts.length - 1];
+
+  // ── 3. Resolve merchant ───────────────────────────────────────────────────
+  const merchantEntry = resolveMerchant(normalized);
+
+  // Tier 1 only resolves if we matched a known merchant OR it's an income keyword
+  if (!merchantEntry && !isIncome) return null;
+
+  const merchant = merchantEntry?.canonical ?? 'Income';
+  const category = isIncome ? 'Income' : merchantEntry!.category;
+  const color    = merchantEntry?.color ?? getCategoryColor(category);
+
+  return {
+    merchant,
+    category,
+    amount,
+    quantity:   1,
+    type:       isIncome ? 'income' : 'expense',
+    date:       Date.now(),
+    accountId:  defaultAccountId,
+    color,
+    parseTier:  1,
+    confidence: merchantEntry ? 0.95 : 0.8,
+  };
+}
+
+// ─── Multi-entry splitter ─────────────────────────────────────────────────────
+// Splits "jollibee 150, grab 90" into ["jollibee 150", "grab 90"]
+
+export function splitEntries(rawInput: string): string[] {
+  return rawInput
+    .split(/[,\n;]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
