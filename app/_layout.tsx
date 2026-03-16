@@ -1,14 +1,32 @@
-import { Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
+import { useUserStore } from '@/stores/user-store';
 
 export const unstable_settings = {
   anchor: '(tabs)',
 };
 
+function OnboardingGate() {
+  const hasCompletedOnboarding = useUserStore((s) => s.hasCompletedOnboarding);
+  const segments = useSegments();
+  const router = useRouter();
+
+  useEffect(() => {
+    const inOnboarding = segments[0] === 'onboarding';
+    if (!hasCompletedOnboarding && !inOnboarding) {
+      router.replace('/onboarding');
+    }
+  }, [hasCompletedOnboarding, segments]);
+
+  return null;
+}
+
 export default function RootLayout() {
   return (
     <>
+      <OnboardingGate />
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
