@@ -100,8 +100,7 @@ function AddAccountSheet({
       <View style={sh.root}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={sh.kvWrap}
-          pointerEvents="box-none"
+          style={[sh.kvWrap, { pointerEvents: 'box-none' }]}
         >
           <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
             <View style={sh.handle} />
@@ -234,8 +233,7 @@ function AccountDetailSheet({
       <View style={sh.root}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={{ justifyContent: 'flex-end' }}
-          pointerEvents="box-none"
+          style={{ justifyContent: 'flex-end', pointerEvents: 'box-none' }}
         >
         <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
           <View style={sh.handle} />

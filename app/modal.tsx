@@ -19,10 +19,16 @@ import Animated, {
   withSequence,
   Easing,
   cancelAnimation,
+  FadeIn,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { Audio } from 'expo-av';
+import {
+  useAudioRecorder,
+  RecordingPresets,
+  setAudioModeAsync,
+  requestRecordingPermissionsAsync,
+} from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -230,7 +236,7 @@ function ReceiptScanner({
 // ─── Voice Input ──────────────────────────────────────────────────────────────
 
 function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; onCancel: () => void }) {
-  const [recording, setRecording] = useState<Audio.Recording | null>(null);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [seconds, setSeconds] = useState(0);
   const [processing, setProcessing] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -259,14 +265,12 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
   const r2Style = useAnimatedStyle(() => ({ transform: [{ scale: ring2.value }], opacity: 0.08 }));
 
   const startRecording = async () => {
-    const { granted } = await Audio.requestPermissionsAsync();
+    const { granted } = await requestRecordingPermissionsAsync();
     if (!granted) return;
 
-    await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-    const { recording: rec } = await Audio.Recording.createAsync(
-      Audio.RecordingOptionsPresets.HIGH_QUALITY,
-    );
-    setRecording(rec);
+    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+    await recorder.prepareToRecordAsync();
+    recorder.record();
     setSeconds(0);
     startPulse();
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -275,15 +279,13 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
   };
 
   const stopRecording = async () => {
-    if (!recording) return;
     if (timerRef.current) clearInterval(timerRef.current);
     stopPulse();
     setProcessing(true);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-    await recording.stopAndUnloadAsync();
-    // TODO: send recording.getURI() to Whisper / speech-to-text API
-    // Mock result after brief "processing" delay
+    await recorder.stop();
+    // TODO: send recorder.uri to Whisper / speech-to-text API
     setTimeout(() => {
       setProcessing(false);
       onResult('jollibee 199');
@@ -294,7 +296,7 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
     startRecording();
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
-      recording?.stopAndUnloadAsync().catch(() => null);
+      recorder.stop().catch(() => null);
     };
   }, []);
 
@@ -376,8 +378,7 @@ export default function ModalScreen() {
           <View style={styles.modalRoot}>
             <KeyboardAvoidingView
               behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-              style={styles.kvWrap}
-              pointerEvents="box-none"
+              style={[styles.kvWrap, { pointerEvents: 'box-none' }]}
             >
               <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24) }]}>
                 <View style={styles.handle} />

@@ -95,8 +95,7 @@ function BudgetEditModal({
       <View style={bm.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={bm.kvWrap}
-          pointerEvents="box-none"
+          style={[bm.kvWrap, { pointerEvents: 'box-none' }]}
         >
           <View style={bm.sheet}>
             <View style={bm.handle} />

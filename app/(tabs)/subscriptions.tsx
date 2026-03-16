@@ -233,8 +233,7 @@ function AddSubSheet({
       <View style={sh.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={sh.kvWrap}
-          pointerEvents="box-none"
+          style={[sh.kvWrap, { pointerEvents: 'box-none' }]}
         >
           <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
             <View style={sh.handle} />
@@ -247,72 +246,78 @@ function AddSubSheet({
               </Pressable>
             </View>
 
-            {/* Service name */}
-            <Text style={sh.fieldLabel}>SERVICE NAME</Text>
-            <TextInput
-              style={sh.input}
-              placeholder="Netflix, Spotify, iCloud..."
-              placeholderTextColor={S.textMuted}
-              value={name}
-              onChangeText={setName}
-              autoFocus
-              returnKeyType="next"
-            />
-
-            {/* Amount */}
-            <Text style={sh.fieldLabel}>AMOUNT (₱)</Text>
-            <TextInput
-              style={sh.input}
-              placeholder="0"
-              placeholderTextColor={S.textMuted}
-              value={amount}
-              onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
-              keyboardType="decimal-pad"
-              returnKeyType="done"
-            />
-
-            {/* Frequency */}
-            <Text style={sh.fieldLabel}>FREQUENCY</Text>
-            <View style={sh.segRow}>
-              {FREQ_OPTIONS.map((f) => (
-                <Pressable
-                  key={f}
-                  onPress={() => setFrequency(f)}
-                  style={[sh.seg, frequency === f && sh.segActive]}
-                >
-                  <Text style={[sh.segText, frequency === f && sh.segTextActive]}>{f}</Text>
-                </Pressable>
-              ))}
-            </View>
-
-            {/* Start date */}
-            <Text style={sh.fieldLabel}>START DATE</Text>
-            <CalendarPicker selected={startDate} onChange={setStartDate} />
-
-            {/* Color */}
-            <Text style={sh.fieldLabel}>COLOR</Text>
-            <View style={sh.colorRow}>
-              {COLOR_OPTIONS.map((c) => (
-                <Pressable
-                  key={c}
-                  onPress={() => setColor(c)}
-                  style={[sh.colorDot, { backgroundColor: c }, color === c && sh.colorDotSelected]}
-                >
-                  {color === c && <Text style={sh.colorCheck}>✓</Text>}
-                </Pressable>
-              ))}
-            </View>
-
-            {/* CTA */}
-            <Pressable
-              style={[sh.cta, !canSave && sh.ctaDisabled]}
-              onPress={handleSave}
-              disabled={!canSave}
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={sh.scrollContent}
             >
-              <Text style={[sh.ctaText, !canSave && sh.ctaTextDisabled]}>
-                Add Subscription
-              </Text>
-            </Pressable>
+              {/* Service name */}
+              <Text style={sh.fieldLabel}>SERVICE NAME</Text>
+              <TextInput
+                style={sh.input}
+                placeholder="Netflix, Spotify, iCloud..."
+                placeholderTextColor={S.textMuted}
+                value={name}
+                onChangeText={setName}
+                autoFocus
+                returnKeyType="next"
+              />
+
+              {/* Amount */}
+              <Text style={sh.fieldLabel}>AMOUNT (₱)</Text>
+              <TextInput
+                style={sh.input}
+                placeholder="0"
+                placeholderTextColor={S.textMuted}
+                value={amount}
+                onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+              />
+
+              {/* Frequency */}
+              <Text style={sh.fieldLabel}>FREQUENCY</Text>
+              <View style={sh.segRow}>
+                {FREQ_OPTIONS.map((f) => (
+                  <Pressable
+                    key={f}
+                    onPress={() => setFrequency(f)}
+                    style={[sh.seg, frequency === f && sh.segActive]}
+                  >
+                    <Text style={[sh.segText, frequency === f && sh.segTextActive]}>{f}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              {/* Start date */}
+              <Text style={sh.fieldLabel}>START DATE</Text>
+              <CalendarPicker selected={startDate} onChange={setStartDate} />
+
+              {/* Color */}
+              <Text style={sh.fieldLabel}>COLOR</Text>
+              <View style={sh.colorRow}>
+                {COLOR_OPTIONS.map((c) => (
+                  <Pressable
+                    key={c}
+                    onPress={() => setColor(c)}
+                    style={[sh.colorDot, { backgroundColor: c }, color === c && sh.colorDotSelected]}
+                  >
+                    {color === c && <Text style={sh.colorCheck}>✓</Text>}
+                  </Pressable>
+                ))}
+              </View>
+
+              {/* CTA */}
+              <Pressable
+                style={[sh.cta, !canSave && sh.ctaDisabled]}
+                onPress={handleSave}
+                disabled={!canSave}
+              >
+                <Text style={[sh.ctaText, !canSave && sh.ctaTextDisabled]}>
+                  Add Subscription
+                </Text>
+              </Pressable>
+            </ScrollView>
           </View>
         </KeyboardAvoidingView>
       </View>
@@ -350,8 +355,7 @@ function SubDetailSheet({
       <View style={sh.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={sh.kvWrap}
-          pointerEvents="box-none"
+          style={[sh.kvWrap, { pointerEvents: 'box-none' }]}
         >
           <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
             <View style={sh.handle} />
@@ -592,12 +596,17 @@ const sh = StyleSheet.create({
     borderTopRightRadius: 32,
     paddingHorizontal: 20,
     paddingTop: 10,
+    maxHeight: '92%',
     gap: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -6 },
     shadowOpacity: 0.1,
     shadowRadius: 24,
     elevation: 28,
+  },
+  scrollContent: {
+    gap: 12,
+    paddingBottom: 4,
   },
   handle: {
     width: 36,
