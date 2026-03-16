@@ -16,16 +16,11 @@ import { S } from '@/constants/theme';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type AccountType = 'E-Wallet' | 'Credit' | 'Cash';
-type FilterKey   = 'all' | 'wallet' | 'credit';
-
 interface Account {
   id: string;
   name: string;
-  type: AccountType;
   balance: number;
   color: string;
-  filter: 'wallet' | 'credit';
 }
 
 interface Tx {
@@ -38,21 +33,13 @@ interface Tx {
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
 const INITIAL: Account[] = [
-  { id: '1', name: 'GCash',      type: 'E-Wallet', balance: 12400, color: S.dotBlue,   filter: 'wallet' },
-  { id: '2', name: 'Maya',       type: 'E-Wallet', balance: 8200,  color: S.dotPurple, filter: 'wallet' },
-  { id: '3', name: 'Cash',       type: 'Cash',     balance: 3500,  color: '#111110',   filter: 'wallet' },
-  { id: '4', name: 'BPI Credit', type: 'Credit',   balance: 45000, color: S.dotRed,    filter: 'credit' },
+  { id: '1', name: 'GCash',      balance: 12400, color: S.dotBlue   },
+  { id: '2', name: 'Maya',       balance: 8200,  color: S.dotPurple },
+  { id: '3', name: 'Cash',       balance: 3500,  color: S.dotGreen  },
+  { id: '4', name: 'BPI Credit', balance: 45000, color: S.dotRed    },
 ];
 
-const FILTERS: { key: FilterKey; label: string }[] = [
-  { key: 'all',    label: 'All' },
-  { key: 'wallet', label: 'Wallets' },
-  { key: 'credit', label: 'Credit' },
-];
-
-const ACCOUNT_TYPES: AccountType[] = ['E-Wallet', 'Credit', 'Cash'];
-
-const COLORS = [S.dotBlue, S.dotPurple, S.dotGreen, S.dotRed, S.dotAmber, '#111110'];
+const COLORS = [S.dotBlue, S.dotPurple, S.dotGreen, S.dotRed, S.dotAmber, S.dotGray];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -71,11 +58,10 @@ function AddAccountSheet({
 }) {
   const insets = useSafeAreaInsets();
   const [name,    setName]    = useState('');
-  const [type,    setType]    = useState<AccountType>('E-Wallet');
   const [balance, setBalance] = useState('');
   const [color,   setColor]   = useState(S.dotBlue);
 
-  const reset = () => { setName(''); setType('E-Wallet'); setBalance(''); setColor(S.dotBlue); };
+  const reset = () => { setName(''); setBalance(''); setColor(S.dotBlue); };
 
   const handleClose = () => { reset(); onClose(); };
 
@@ -85,10 +71,8 @@ function AddAccountSheet({
     onAdd({
       id: Date.now().toString(),
       name: name.trim(),
-      type,
       balance: amount,
       color,
-      filter: type === 'Credit' ? 'credit' : 'wallet',
     });
     handleClose();
   };
@@ -106,15 +90,15 @@ function AddAccountSheet({
             <View style={sh.handle} />
 
             <View style={sh.titleRow}>
-              <Text style={sh.title}>Add Account</Text>
+              <Text style={sh.title}>Add account</Text>
               <Pressable onPress={handleClose} style={sh.closeBtn} hitSlop={14}>
-                <Text style={sh.closeBtnText}>✕</Text>
+                <Ionicons name="close" size={14} color={S.textSub} />
               </Pressable>
             </View>
 
             {/* Name */}
             <View style={sh.field}>
-              <Text style={sh.label}>ACCOUNT NAME</Text>
+              <Text style={sh.label}>Account name</Text>
               <TextInput
                 style={sh.input}
                 placeholder="GCash, BDO, Cash..."
@@ -125,25 +109,9 @@ function AddAccountSheet({
               />
             </View>
 
-            {/* Type */}
-            <View style={sh.field}>
-              <Text style={sh.label}>TYPE</Text>
-              <View style={sh.segments}>
-                {ACCOUNT_TYPES.map((t) => (
-                  <Pressable
-                    key={t}
-                    onPress={() => setType(t)}
-                    style={[sh.segment, type === t && sh.segmentOn]}
-                  >
-                    <Text style={[sh.segmentText, type === t && sh.segmentTextOn]}>{t}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
-
             {/* Balance */}
             <View style={sh.field}>
-              <Text style={sh.label}>STARTING BALANCE</Text>
+              <Text style={sh.label}>Starting balance (₱)</Text>
               <View style={sh.amountRow}>
                 <Text style={sh.amountPrefix}>₱</Text>
                 <TextInput
@@ -159,7 +127,7 @@ function AddAccountSheet({
 
             {/* Color */}
             <View style={sh.field}>
-              <Text style={sh.label}>COLOR</Text>
+              <Text style={sh.label}>Color</Text>
               <View style={sh.colorRow}>
                 {COLORS.map((c) => (
                   <Pressable
@@ -178,7 +146,7 @@ function AddAccountSheet({
               onPress={handleAdd}
               disabled={!canAdd}
             >
-              <Text style={[sh.ctaText, !canAdd && sh.ctaTextOff]}>Add Account</Text>
+              <Text style={[sh.ctaText, !canAdd && sh.ctaTextOff]}>Add account</Text>
             </Pressable>
           </View>
         </KeyboardAvoidingView>
@@ -241,15 +209,14 @@ function AccountDetailSheet({
           <View style={sh.titleRow}>
             <Text style={sh.title}>{account.name}</Text>
             <Pressable onPress={handleClose} style={sh.closeBtn} hitSlop={14}>
-              <Text style={sh.closeBtnText}>✕</Text>
+              <Ionicons name="close" size={14} color={S.textSub} />
             </Pressable>
           </View>
 
           {/* Balance hero */}
-          <View style={det.balanceCard}>
-            <Text style={det.balanceLabel}>BALANCE</Text>
+          <View style={[det.balanceCard, { backgroundColor: account.color }]}>
+            <Text style={det.balanceLabel}>Balance</Text>
             <Text style={det.balance}>{fmt(account.balance)}</Text>
-            <Text style={det.balanceType}>{account.type}</Text>
           </View>
 
           {/* Add transaction */}
@@ -293,7 +260,7 @@ function AccountDetailSheet({
                   <Text style={[det.logBtnText, !canLog && det.logBtnTextOff]}>Log</Text>
                 </Pressable>
                 <Pressable onPress={resetForm} hitSlop={8} style={det.cancelBtn}>
-                  <Text style={det.cancelBtnText}>✕</Text>
+                  <Ionicons name="close" size={14} color={S.textSub} />
                 </Pressable>
               </View>
             </View>
@@ -307,11 +274,7 @@ function AccountDetailSheet({
                   key={tx.id}
                   style={[det.txRow, idx < txs.length - 1 && det.txRowBorder]}
                 >
-                  <View style={[det.txIcon, { backgroundColor: account.color + '18' }]}>
-                    <Text style={[det.txInitial, { color: account.color }]}>
-                      {tx.note.charAt(0).toUpperCase()}
-                    </Text>
-                  </View>
+                  <View style={[det.txDot, { backgroundColor: account.color }]} />
                   <View style={det.txInfo}>
                     <Text style={det.txNote}>{tx.note}</Text>
                     <Text style={det.txDate}>{tx.date}</Text>
@@ -348,17 +311,10 @@ export default function AccountsScreen() {
   const insets = useSafeAreaInsets();
   const [accounts,      setAccounts]      = useState<Account[]>(INITIAL);
   const [txMap,         setTxMap]         = useState<Record<string, Tx[]>>({});
-  const [activeFilter,  setActiveFilter]  = useState<FilterKey>('all');
   const [showAdd,       setShowAdd]       = useState(false);
   const [detailAccount, setDetailAccount] = useState<Account | null>(null);
 
-  const total   = accounts.reduce((s, a) => s + a.balance, 0);
-  const wallets = accounts.filter((a) => a.filter === 'wallet').reduce((s, a) => s + a.balance, 0);
-  const credit  = accounts.filter((a) => a.filter === 'credit').reduce((s, a) => s + a.balance, 0);
-
-  const filtered = activeFilter === 'all'
-    ? accounts
-    : accounts.filter((a) => a.filter === activeFilter);
+  const total = accounts.reduce((s, a) => s + a.balance, 0);
 
   const handleAdd = (a: Account) => setAccounts((prev) => [...prev, a]);
 
@@ -375,7 +331,6 @@ export default function AccountsScreen() {
     setAccounts((prev) =>
       prev.map((a) => a.id === accountId ? { ...a, balance: a.balance - tx.amount } : a)
     );
-    // keep detailAccount balance in sync
     setDetailAccount((prev) =>
       prev?.id === accountId ? { ...prev, balance: prev.balance - tx.amount } : prev
     );
@@ -389,7 +344,7 @@ export default function AccountsScreen() {
           style={({ pressed }) => [styles.addBtn, pressed && { opacity: 0.8 }]}
           onPress={() => setShowAdd(true)}
         >
-          <Text style={styles.addBtnText}>+ Add</Text>
+          <Ionicons name="add" size={18} color="#FFFFFF" />
         </Pressable>
       </View>
 
@@ -399,82 +354,39 @@ export default function AccountsScreen() {
       >
         {/* Hero */}
         <View style={styles.heroCard}>
-          <Text style={styles.heroLabel}>TOTAL BALANCE</Text>
+          <Text style={styles.heroEyebrow}>Total balance</Text>
           <Text style={styles.heroAmount}>{fmt(total)}</Text>
-          <View style={styles.heroBreakdown}>
-            <View style={styles.heroStat}>
-              <View style={[styles.heroStatDot, { backgroundColor: S.dotBlue }]} />
-              <View>
-                <Text style={styles.heroStatLabel}>Wallets</Text>
-                <Text style={styles.heroStatValue}>{fmt(wallets)}</Text>
-              </View>
-            </View>
-            <View style={styles.heroBreakdownDivider} />
-            <View style={styles.heroStat}>
-              <View style={[styles.heroStatDot, { backgroundColor: S.dotRed }]} />
-              <View>
-                <Text style={styles.heroStatLabel}>Credit</Text>
-                <Text style={styles.heroStatValue}>{fmt(credit)}</Text>
-              </View>
-            </View>
-          </View>
+          <Text style={styles.heroSub}>{accounts.length} account{accounts.length !== 1 ? 's' : ''}</Text>
         </View>
 
-        {/* Filters */}
-        <View style={styles.filters}>
-          {FILTERS.map((f) => (
+        {/* Cards grid */}
+        <View style={styles.grid}>
+          {accounts.map((account) => (
             <Pressable
-              key={f.key}
-              onPress={() => setActiveFilter(f.key)}
-              style={[styles.filterPill, activeFilter === f.key && styles.filterPillActive]}
+              key={account.id}
+              style={({ pressed }) => [styles.card, { opacity: pressed ? 0.88 : 1 }]}
+              onPress={() => setDetailAccount(account)}
             >
-              <Text style={[styles.filterLabel, activeFilter === f.key && styles.filterLabelActive]}>
-                {f.label}
-              </Text>
+              <View style={styles.cardBg}>
+                <View style={styles.cardTop}>
+                  <View style={[styles.cardIcon, { backgroundColor: account.color }]} />
+                  <Ionicons name="chevron-forward" size={14} color={S.textMuted} />
+                </View>
+                <Text style={styles.cardBalance}>{fmt(account.balance)}</Text>
+                <Text style={styles.cardName}>{account.name}</Text>
+              </View>
             </Pressable>
           ))}
-        </View>
 
-        {/* List */}
-        <View style={styles.list}>
-          {filtered.map((account, idx) => {
-            const isLast = idx === filtered.length - 1;
-            return (
-              <Pressable
-                key={account.id}
-                style={({ pressed }) => [
-                  styles.row,
-                  !isLast && styles.rowBorder,
-                  pressed && { backgroundColor: '#F9F8F6' },
-                ]}
-                onPress={() => setDetailAccount(account)}
-              >
-                <View style={[styles.acctIcon, { backgroundColor: account.color + '18' }]}>
-                  <Text style={[styles.acctInitial, { color: account.color }]}>
-                    {account.name.charAt(0).toUpperCase()}
-                  </Text>
-                </View>
-                <View style={styles.acctInfo}>
-                  <Text style={styles.acctName}>{account.name}</Text>
-                  <Text style={styles.acctType}>{account.type}</Text>
-                </View>
-                <View style={styles.acctRight}>
-                  <Text style={styles.acctBalance}>{fmt(account.balance)}</Text>
-                  <Ionicons name="chevron-forward" size={16} color={S.textMuted} />
-                </View>
-              </Pressable>
-            );
-          })}
-
-          {/* Add row inside list */}
+          {/* Add card */}
           <Pressable
-            style={({ pressed }) => [styles.addRow, pressed && { opacity: 0.6 }]}
+            style={({ pressed }) => [styles.card, { opacity: pressed ? 0.6 : 1 }]}
             onPress={() => setShowAdd(true)}
           >
-            <View style={styles.addRowIcon}>
-              <Ionicons name="add" size={20} color={S.textMuted} />
+            <View style={styles.addCard}>
+              <Ionicons name="add" size={22} color={S.textMuted} />
+              <Text style={styles.addCardLabel}>Add account</Text>
             </View>
-            <Text style={styles.addRowLabel}>Add account</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -495,7 +407,7 @@ export default function AccountsScreen() {
   );
 }
 
-// ─── Sheet styles (shared between modals) ─────────────────────────────────────
+// ─── Sheet styles ─────────────────────────────────────────────────────────────
 
 const sh = StyleSheet.create({
   root: {
@@ -547,20 +459,13 @@ const sh = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  closeBtnText: {
-    fontSize: 11,
-    color: S.textSub,
-    fontWeight: '600',
-  },
   field: {
     gap: 8,
   },
   label: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.4,
-    color: S.textMuted,
-    textTransform: 'uppercase',
+    fontSize: 12,
+    fontWeight: '600',
+    color: S.textSub,
   },
   input: {
     backgroundColor: S.bgPage,
@@ -587,31 +492,6 @@ const sh = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: S.textSub,
-  },
-  segments: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  segment: {
-    flex: 1,
-    paddingVertical: 11,
-    borderRadius: 12,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: S.border,
-    backgroundColor: S.bgSurface,
-  },
-  segmentOn: {
-    backgroundColor: S.orange,
-    borderColor: S.orange,
-  },
-  segmentText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: S.textSub,
-  },
-  segmentTextOn: {
-    color: '#FFFFFF',
   },
   colorRow: {
     flexDirection: 'row',
@@ -655,31 +535,22 @@ const sh = StyleSheet.create({
 
 const det = StyleSheet.create({
   balanceCard: {
-    backgroundColor: S.bgDark,
     borderRadius: 18,
     paddingHorizontal: 20,
     paddingVertical: 18,
-    gap: 4,
+    gap: 6,
   },
   balanceLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: S.textOnDarkSub,
-    textTransform: 'uppercase',
+    fontSize: 12,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.6)',
   },
   balance: {
     fontSize: 36,
     fontWeight: '800',
-    color: S.textOnDark,
+    color: '#FFFFFF',
     letterSpacing: -1.2,
     lineHeight: 40,
-  },
-  balanceType: {
-    fontSize: 12,
-    color: S.textOnDarkSub,
-    fontWeight: '400',
-    marginTop: 2,
   },
 
   // Add transaction
@@ -756,42 +627,31 @@ const det = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cancelBtnText: {
-    fontSize: 11,
-    color: S.textSub,
-    fontWeight: '600',
-  },
 
   // Transaction list
   txList: {
     backgroundColor: S.bgPage,
     borderRadius: 16,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: S.border,
     overflow: 'hidden',
   },
   txRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
     gap: 12,
   },
   txRowBorder: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: S.border,
   },
-  txIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
+  txDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     flexShrink: 0,
-  },
-  txInitial: {
-    fontSize: 14,
-    fontWeight: '700',
   },
   txInfo: {
     flex: 1,
@@ -864,15 +724,12 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   addBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 999,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: S.orange,
-  },
-  addBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     paddingHorizontal: 20,
@@ -882,161 +739,81 @@ const styles = StyleSheet.create({
     backgroundColor: S.bgDark,
     borderRadius: S.radiusXl,
     padding: 24,
-    gap: 16,
+    gap: 6,
   },
-  heroLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: S.textOnDarkSub,
-    textTransform: 'uppercase',
+  heroEyebrow: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.5)',
   },
   heroAmount: {
-    fontSize: 42,
+    fontSize: 46,
     fontWeight: '800',
-    color: S.textOnDark,
-    letterSpacing: -1.5,
-    lineHeight: 46,
-    marginTop: -4,
-  },
-  heroBreakdown: {
-    flexDirection: 'row',
-    backgroundColor: S.bgDarkCard,
-    borderRadius: S.radiusMd,
-    overflow: 'hidden',
-  },
-  heroStat: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  heroStatDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  heroStatLabel: {
-    fontSize: 11,
-    color: S.textOnDarkSub,
-    fontWeight: '500',
-    marginBottom: 2,
-  },
-  heroStatValue: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: S.textOnDark,
-    letterSpacing: -0.3,
-  },
-  heroBreakdownDivider: {
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: S.borderDark,
-    alignSelf: 'stretch',
-  },
-  filters: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  filterPill: {
-    paddingHorizontal: 18,
-    paddingVertical: 9,
-    borderRadius: 999,
-    backgroundColor: S.bgSurface,
-    borderWidth: 1,
-    borderColor: S.border,
-  },
-  filterPillActive: {
-    backgroundColor: S.orange,
-    borderColor: S.orange,
-  },
-  filterLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: S.textSub,
-  },
-  filterLabelActive: {
     color: '#FFFFFF',
+    letterSpacing: -2,
+    lineHeight: 50,
+    marginTop: -2,
   },
-  list: {
+  heroSub: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.4)',
+    fontWeight: '400',
+    marginTop: 4,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  card: {
+    width: '47.5%',
+  },
+  cardBg: {
     backgroundColor: S.bgSurface,
     borderRadius: S.radiusXl,
-    overflow: 'hidden',
-    ...S.shadowSm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
+    padding: 18,
+    gap: 12,
+    minHeight: 130,
+    justifyContent: 'space-between',
   },
-  row: {
+  cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 15,
-    gap: 14,
+    justifyContent: 'space-between',
   },
-  rowBorder: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: S.border,
-  },
-  acctIcon: {
-    width: 44,
-    height: 44,
+  cardIcon: {
+    width: 28,
+    height: 28,
     borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
-  acctInitial: {
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  acctInfo: {
-    flex: 1,
-    gap: 3,
-  },
-  acctName: {
-    fontSize: 15,
-    fontWeight: '600',
+  cardBalance: {
+    fontSize: 20,
+    fontWeight: '800',
     color: S.text,
-    letterSpacing: -0.1,
+    letterSpacing: -0.8,
+    lineHeight: 24,
   },
-  acctType: {
+  cardName: {
     fontSize: 12,
+    fontWeight: '500',
     color: S.textSub,
-    fontWeight: '400',
+    marginTop: -4,
   },
-  acctRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  acctBalance: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: S.text,
-    letterSpacing: -0.4,
-  },
-  addRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    gap: 14,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: S.border,
-  },
-  addRowIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: S.bgPage,
+  addCard: {
+    borderRadius: S.radiusXl,
+    minHeight: 130,
     borderWidth: 1.5,
     borderColor: S.border,
     borderStyle: 'dashed',
+    backgroundColor: S.bgSurface,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
-  addRowLabel: {
-    fontSize: 15,
+  addCardLabel: {
+    fontSize: 13,
     fontWeight: '500',
     color: S.textMuted,
   },

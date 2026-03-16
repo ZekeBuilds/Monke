@@ -7,7 +7,7 @@ export const S = {
   bgPage: '#F4F3F0',       // warm off-white — the canvas
   bgSurface: '#FFFFFF',    // card surface
   bgDark: '#EA580C',       // orange-600 — hero card backgrounds
-  bgDarkCard: '#C2410C',   // orange-700 — nested cards within hero
+  bgDarkCard: '#C2410C',   // orange-700 — nested elements within hero
   bgInsight: '#FFFAED',    // warm cream for AI insight cards
   bgInsightBorder: '#F5E9C8',
 
@@ -25,7 +25,7 @@ export const S = {
   orangeSoft: '#FFF7ED',    // light tint background
   orangeBorder: '#FED7AA',  // orange-200
   orangeDark: '#EA580C',    // deeper/pressed state
-  orangeDim: '#9A3412',     // orange-800 — nested highlight inside orange cards
+  orangeDim: '#9A3412',     // orange-800 — nested highlight inside orange hero cards
 
   // Accent — Green (budget / financial health)
   green: '#16A34A',
@@ -60,9 +60,9 @@ export const S = {
 
   // Spacing
   radiusSm: 8,
-  radiusMd: 14,
-  radiusLg: 20,
-  radiusXl: 28,
+  radiusMd: 12,
+  radiusLg: 18,
+  radiusXl: 22,
   radiusPill: 999,
 
   // Shadows

@@ -174,7 +174,7 @@ export default function SettingsScreen() {
         <View style={[styles.group, S.shadowSm]}>
           <RowItem
             icon="star-outline"
-            label="Rate Spent"
+            label="Rate Monke"
             chevron
             onPress={() => {}}
           />
