@@ -263,7 +263,9 @@ function BreakdownRow({
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
-export default function InsightsScreen() {
+import { ProGate } from '@/components/shared/pro-gate';
+
+function InsightsScreenInner() {
   const insets = useSafeAreaInsets();
   const [period, setPeriod] = useState<Period>('Week');
   const [shareOpen, setShareOpen] = useState(false);
@@ -757,3 +759,11 @@ const styles = StyleSheet.create({
     letterSpacing: -0.2,
   },
 });
+
+export default function InsightsScreen() {
+  return (
+    <ProGate feature="Weekly Insights">
+      <InsightsScreenInner />
+    </ProGate>
+  );
+}

@@ -12,11 +12,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ONBOARDING_KEY } from './_layout';
 import { S } from '@/constants/theme';
-
-type BudgetPeriod = 'Daily' | 'Weekly' | 'Monthly';
+import { useUserStore } from '@/stores/user-store';
+import { useBudgetStore } from '@/stores/budget-store';
+import type { BudgetPeriod } from '@/types';
 
 const TOTAL_STEPS = 4;
 
@@ -362,17 +361,25 @@ function ProStep({ onFinish }: { onFinish: (pro: boolean) => void }) {
 
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
-  const [step,   setStep]   = useState(0);
-  const [name,   setName]   = useState('');
-  const [period, setPeriod] = useState<BudgetPeriod>('Monthly');
-  const [budget, setBudget] = useState(15000);
+  const [step,         setStep]         = useState(0);
+  const [name,         setName]         = useState('');
+  const [period,       setPeriod]       = useState<BudgetPeriod>('Monthly');
+  const [budget,       setBudget]       = useState(15000);
+  const [notifEnabled, setNotifEnabled] = useState(true);
+
+  const { setName: saveUserName, setNotifications, setPlan, completeOnboarding } = useUserStore();
+  const { setGlobalPeriod, setGlobalLimit } = useBudgetStore();
 
   const goNext = () => setStep(i => i + 1);
   const goBack = () => setStep(i => Math.max(i - 1, 0));
 
-  const handleFinish = async () => {
-    // TODO: persist name, period, budget, notif preference to store / Convex
-    await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
+  const handleFinish = (pro: boolean) => {
+    saveUserName(name);
+    setNotifications(notifEnabled);
+    setGlobalPeriod(period);
+    setGlobalLimit(budget);
+    if (pro) setPlan('pro'); // placeholder — RevenueCat wired later
+    completeOnboarding();
     router.replace('/(tabs)');
   };
 
@@ -416,7 +423,7 @@ export default function OnboardingScreen() {
           />
         )}
         {step === 2 && (
-          <NotifStep onNext={() => goNext()} />
+          <NotifStep onNext={(enabled) => { setNotifEnabled(enabled); goNext(); }} />
         )}
         {step === 3 && (
           <ProStep onFinish={handleFinish} />

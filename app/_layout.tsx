@@ -1,30 +1,36 @@
-import { Stack, router } from 'expo-router';
+import { useEffect } from 'react';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
-import { useEffect } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as SplashScreen from 'expo-splash-screen';
+import { useUserStore } from '@/stores/user-store';
+import { configureNotificationHandler } from '@/lib/notifications/permissions';
 
-SplashScreen.preventAutoHideAsync();
+// Configure notification appearance once at startup
+configureNotificationHandler();
 
 export const unstable_settings = {
   anchor: '(tabs)',
 };
 
-export const ONBOARDING_KEY = 'monke_onboarding_done';
+function OnboardingGate() {
+  const hasCompletedOnboarding = useUserStore((s) => s.hasCompletedOnboarding);
+  const segments = useSegments();
+  const router = useRouter();
+
+  useEffect(() => {
+    const inOnboarding = segments[0] === 'onboarding';
+    if (!hasCompletedOnboarding && !inOnboarding) {
+      router.replace('/onboarding');
+    }
+  }, [hasCompletedOnboarding, segments]);
+
+  return null;
+}
 
 export default function RootLayout() {
-  useEffect(() => {
-    AsyncStorage.getItem(ONBOARDING_KEY).then((val) => {
-      if (val !== 'true') {
-        router.replace('/onboarding');
-      }
-      SplashScreen.hideAsync();
-    });
-  }, []);
-
   return (
     <>
+      <OnboardingGate />
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
