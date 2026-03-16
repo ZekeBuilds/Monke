@@ -96,7 +96,7 @@ export const MERCHANTS_SEED: MerchantEntry[] = [
     aliases: ['tim hortons', 'timhortons', 'tim horton'] },
 
   { canonical: 'The Coffee Bean', category: 'Coffee', color: S.dotAmber,
-    aliases: ['coffee bean', 'thecoffeebean', 'tcb', 'coffee bean and tea leaf'] },
+    aliases: ['coffee bean', 'thecoffeebean', 'cbtl', 'coffee bean and tea leaf'] },
 
   { canonical: 'Figaro',          category: 'Coffee', color: S.dotAmber,
     aliases: ['figaro', 'figaro coffee'] },
@@ -320,7 +320,7 @@ export const MERCHANTS_SEED: MerchantEntry[] = [
     aliases: ['canva', 'canva pro'] },
 
   { canonical: 'Disney+',         category: 'Subscriptions', color: S.dotBlue,
-    aliases: ['disney+', 'disney plus', 'disneyplus'] },
+    aliases: ['disney', 'disney plus', 'disneyplus'] },
 
   { canonical: 'HBO Go',          category: 'Subscriptions', color: S.dotPurple,
     aliases: ['hbo go', 'hbogo', 'hbo'] },
