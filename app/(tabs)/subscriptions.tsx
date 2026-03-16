@@ -495,7 +495,9 @@ function SubRow({
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
-export default function SubscriptionsScreen() {
+import { ProGate } from '@/components/shared/pro-gate';
+
+function SubscriptionsScreenInner() {
   const insets = useSafeAreaInsets();
   const [subs, setSubs] = useState<Sub[]>(INITIAL_SUBS);
   const [addVisible, setAddVisible] = useState(false);
@@ -1124,3 +1126,11 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
 });
+
+export default function SubscriptionsScreen() {
+  return (
+    <ProGate feature="Subscriptions">
+      <SubscriptionsScreenInner />
+    </ProGate>
+  );
+}

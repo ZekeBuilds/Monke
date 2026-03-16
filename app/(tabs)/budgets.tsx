@@ -297,7 +297,9 @@ function AddBudgetSheet({
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
-export default function BudgetsScreen() {
+import { ProGate } from '@/components/shared/pro-gate';
+
+function BudgetsScreenInner() {
   const insets = useSafeAreaInsets();
   const [budgets, setBudgets]       = useState<Budget[]>(INITIAL_BUDGETS);
   const [sheetVisible, setSheet]    = useState(false);
@@ -749,3 +751,11 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 });
+
+export default function BudgetsScreen() {
+  return (
+    <ProGate feature="Budgets">
+      <BudgetsScreenInner />
+    </ProGate>
+  );
+}
