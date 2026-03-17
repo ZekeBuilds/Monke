@@ -7,6 +7,7 @@
 import { useTransactionStore } from '@/stores/transaction-store';
 import { useAccountStore } from '@/stores/account-store';
 import { useBudgetStore } from '@/stores/budget-store';
+import { useUserStore } from '@/stores/user-store';
 import type { Transaction } from '@/types';
 
 export function saveTransaction(tx: Omit<Transaction, 'id'>): Transaction {
@@ -19,12 +20,20 @@ export function saveTransaction(tx: Omit<Transaction, 'id'>): Transaction {
   }
 
   // Update budget spent for expense category
-  if (tx.type === 'expense') {
+  // Subscriptions are excluded from budget by default unless the user opts in.
+  // affectedBudget is stored on the transaction so delete can reverse correctly
+  // regardless of what the setting is at deletion time.
+  const subsCountTowardBudget = useUserStore.getState().subsCountTowardBudget;
+  const isSubscription = tx.category === 'Subscriptions';
+  const affectedBudget = tx.type === 'expense' && (!isSubscription || subsCountTowardBudget);
+  if (affectedBudget) {
     const budget = useBudgetStore.getState().getByCategory(tx.category);
     if (budget) {
       useBudgetStore.getState().setSpent(budget.id, budget.spent + tx.amount);
     }
   }
+  // Patch the saved transaction with the affectedBudget flag
+  useTransactionStore.getState().updateTransaction(newTx.id, { affectedBudget });
 
   return newTx;
 }
@@ -41,8 +50,8 @@ export function deleteTransaction(id: string): void {
       const delta = tx.type === 'expense' ? tx.amount : -tx.amount;
       useAccountStore.getState().adjustBalance(tx.accountId, delta);
     }
-    // Reverse budget spent
-    if (tx.type === 'expense') {
+    // Reverse budget spent only if it was counted when saved
+    if (tx.affectedBudget) {
       const budget = useBudgetStore.getState().getByCategory(tx.category);
       if (budget) {
         useBudgetStore.getState().setSpent(budget.id, Math.max(0, budget.spent - tx.amount));

@@ -5,6 +5,7 @@ import type { UserProfile, Plan, Currency, PaydayType } from '@/types';
 
 interface UserState extends UserProfile {
   hasCompletedOnboarding: boolean;
+  subsCountTowardBudget: boolean;
 
   // Actions
   setProfile: (profile: Partial<UserProfile>) => void;
@@ -14,11 +15,12 @@ interface UserState extends UserProfile {
   setPayday: (day: number, type: PaydayType) => void;
   setNotifications: (enabled: boolean) => void;
   setWeeklyRecap: (enabled: boolean) => void;
+  setSubsCountTowardBudget: (enabled: boolean) => void;
   completeOnboarding: () => void;
   reset: () => void;
 }
 
-const DEFAULT_STATE: UserProfile & { hasCompletedOnboarding: boolean } = {
+const DEFAULT_STATE: UserProfile & { hasCompletedOnboarding: boolean; subsCountTowardBudget: boolean } = {
   id: undefined,
   displayName: '',
   currency: 'PHP',
@@ -28,6 +30,7 @@ const DEFAULT_STATE: UserProfile & { hasCompletedOnboarding: boolean } = {
   notificationsEnabled: true,
   weeklyRecapEnabled: true,
   hasCompletedOnboarding: false,
+  subsCountTowardBudget: false,
 };
 
 export const useUserStore = create<UserState>()(
@@ -42,6 +45,7 @@ export const useUserStore = create<UserState>()(
       setPayday: (paydayDay, paydayType) => set({ paydayDay, paydayType }),
       setNotifications: (notificationsEnabled) => set({ notificationsEnabled }),
       setWeeklyRecap: (weeklyRecapEnabled) => set({ weeklyRecapEnabled }),
+      setSubsCountTowardBudget: (subsCountTowardBudget) => set({ subsCountTowardBudget }),
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
       reset: () => set(DEFAULT_STATE),
     }),

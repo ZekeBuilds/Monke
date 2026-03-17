@@ -30,7 +30,7 @@ export const useTransactionStore = create<TransactionState>()(
       transactions: [],
 
       addTransaction: (tx) => {
-        const newTx: Transaction = { ...tx, id: uid() };
+        const newTx: Transaction = { affectedBudget: true, ...tx, id: uid() };
         set((s) => ({ transactions: [newTx, ...s.transactions] }));
         return newTx;
       },

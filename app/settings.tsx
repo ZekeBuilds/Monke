@@ -199,6 +199,8 @@ export default function SettingsScreen() {
 
   const plan    = useUserStore((s) => s.plan);
   const setPlan = useUserStore((s) => s.setPlan);
+  const subsCountTowardBudget    = useUserStore((s) => s.subsCountTowardBudget);
+  const setSubsCountTowardBudget = useUserStore((s) => s.setSubsCountTowardBudget);
   const [name,          setName]          = useState('Josh');
   const [payday,        setPayday]        = useState(15);
   const [currency,      setCurrency]      = useState('PHP');
@@ -299,8 +301,14 @@ export default function SettingsScreen() {
             label="Default budget"
             value="₱15,000 / month"
             chevron
-            last
             onPress={() => {}}
+          />
+          <RowToggle
+            icon="repeat-outline"
+            label="Subscriptions count toward budget"
+            value={subsCountTowardBudget}
+            onChange={setSubsCountTowardBudget}
+            last
           />
         </View>
 

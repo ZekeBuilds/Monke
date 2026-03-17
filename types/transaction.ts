@@ -16,4 +16,5 @@ export interface Transaction {
   parseTier: ParseTier;
   notes: string;
   color: string;         // category color for display
+  affectedBudget: boolean; // false for subscriptions when subsCountTowardBudget is off at save time
 }
