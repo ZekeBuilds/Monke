@@ -63,12 +63,7 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
     >
       <View style={s.stepWrap}>
         {/* Logo lockup */}
-        <View style={s.logoRow}>
-          <View style={s.logoMark}>
-            <Text style={s.logoMarkText}>M</Text>
-          </View>
-          <Text style={s.logoName}>monke</Text>
-        </View>
+        <Text style={s.logoName}>monke.</Text>
 
         {/* Heading */}
         <View style={s.headingBlock}>
@@ -209,6 +204,8 @@ function BudgetStep({
                         value={amount}
                         onChangeText={t => setAmount(t.replace(/[^0-9.]/g, ''))}
                         keyboardType="decimal-pad"
+                        returnKeyType="done"
+                        onSubmitEditing={() => canContinue && onNext(period!, parsed)}
                         autoFocus
                       />
                     </View>

@@ -10,6 +10,13 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  interpolate,
+  Easing,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -18,6 +25,7 @@ import { useSafeToSpend } from '@/hooks/use-safe-to-spend';
 import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useTransactionStore } from '@/stores/transaction-store';
+import { useSubscriptionStore } from '@/stores/subscription-store';
 import type { BudgetPeriod, Transaction } from '@/types';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -74,8 +82,7 @@ function BudgetEditModal({
       <View style={bm.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={bm.kvWrap}
-          pointerEvents="box-none"
+          style={{ flex: 1, justifyContent: 'flex-end' }}
         >
           <View style={bm.sheet}>
             <View style={bm.handle} />
@@ -132,9 +139,39 @@ function BudgetEditModal({
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 function HeroCard({ onEditBudget }: { onEditBudget: () => void }) {
-  const { safeToSpend, spent, limit, period, daysLeft, percentUsed, isWarning, isDanger } = useSafeToSpend();
-  const amountColor = '#FFFFFF';
+  const { safeToSpend, spent, limit, period, percentUsed } = useSafeToSpend();
+  const [showSpent, setShowSpent] = useState(false);
+  const flipAnim = useSharedValue(0);
   const pct = Math.min(percentUsed, 1);
+
+  const frontStyle = useAnimatedStyle(() => ({
+    transform: [
+      { perspective: 1000 },
+      { rotateY: `${interpolate(flipAnim.value, [0, 1], [0, 180])}deg` },
+    ],
+    backfaceVisibility: 'hidden',
+  }));
+
+  const backStyle = useAnimatedStyle(() => ({
+    transform: [
+      { perspective: 1000 },
+      { rotateY: `${interpolate(flipAnim.value, [0, 1], [180, 360])}deg` },
+    ],
+    backfaceVisibility: 'hidden',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+  }));
+
+  const handleFlip = () => {
+    const going = !showSpent;
+    flipAnim.value = withTiming(going ? 1 : 0, {
+      duration: 450,
+      easing: Easing.inOut(Easing.quad),
+    });
+    setTimeout(() => setShowSpent(going), 225);
+  };
 
   return (
     <View style={styles.heroCard}>
@@ -149,22 +186,28 @@ function HeroCard({ onEditBudget }: { onEditBudget: () => void }) {
         </Pressable>
       </View>
 
-      <View>
-        <Text style={styles.heroLabel}>Safe to spend</Text>
-        <Text style={[styles.heroAmount, { color: amountColor }]}>{fmt(safeToSpend)}</Text>
-      </View>
+      {/* Flippable amount — tap to toggle */}
+      <Pressable onPress={handleFlip} style={styles.heroFlipArea}>
+        <Animated.View style={frontStyle}>
+          <Text style={styles.heroLabel}>Safe to spend</Text>
+          <Text style={styles.heroAmount}>{fmt(safeToSpend)}</Text>
+        </Animated.View>
+        <Animated.View style={backStyle}>
+          <Text style={styles.heroLabel}>Total spent</Text>
+          <Text style={styles.heroAmount}>{fmt(spent)}</Text>
+        </Animated.View>
+        <View style={styles.flipHint}>
+          <Ionicons name="swap-horizontal-outline" size={11} color="rgba(255,255,255,0.22)" />
+          <Text style={styles.flipHintText}>tap to flip</Text>
+        </View>
+      </Pressable>
 
       <View style={styles.heroBar}>
-        <View
-          style={[
-            styles.heroBarFill,
-            { width: `${pct * 100}%` as any, backgroundColor: amountColor },
-          ]}
-        />
+        <View style={[styles.heroBarFill, { width: `${pct * 100}%` as any }]} />
       </View>
 
       <Text style={styles.heroMeta}>
-        {fmt(spent)} of {fmt(limit)} spent · {daysLeft} days left
+        {fmt(spent)} of {fmt(limit)} spent
       </Text>
     </View>
   );
@@ -173,7 +216,7 @@ function HeroCard({ onEditBudget }: { onEditBudget: () => void }) {
 
 function TransactionRow({ item, isLast }: { item: Transaction; isLast: boolean }) {
   const sign     = item.type === 'income' ? '+' : '−';
-  const amtColor = item.type === 'income' ? S.green : S.text;
+  const amtColor = item.type === 'income' ? S.green : S.red;
 
   return (
     <Pressable
@@ -190,6 +233,39 @@ function TransactionRow({ item, isLast }: { item: Transaction; isLast: boolean }
         <Text style={styles.txCategory}>{item.category}</Text>
       </View>
       <Text style={[styles.txAmount, { color: amtColor }]}>{sign}{fmt(item.amount)}</Text>
+      <Ionicons name="chevron-forward" size={14} color={S.textMuted} />
+    </Pressable>
+  );
+}
+
+// ─── Subscriptions Card ───────────────────────────────────────────────────────
+
+function SubscriptionsCard() {
+  const subs = useSubscriptionStore((s) => s.subscriptions);
+  const active = subs.filter((s) => s.status === 'active');
+  const total = active.reduce((sum, s) => {
+    if (s.frequency === 'Weekly') return sum + s.amount * 4.33;
+    if (s.frequency === 'Yearly') return sum + s.amount / 12;
+    return sum + s.amount;
+  }, 0);
+
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.card, pressed && { opacity: 0.75 }]}
+      onPress={() => router.push('/(tabs)/subscriptions')}
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={styles.cardTitle}>Subscriptions</Text>
+        <Text style={styles.cardSub}>
+          {active.length === 0 ? 'None tracked yet' : `${active.length} active`}
+        </Text>
+      </View>
+      <View style={styles.cardRight}>
+        <Text style={styles.cardAmount}>
+          {active.length > 0 ? fmt(Math.round(total)) : '—'}
+        </Text>
+        {active.length > 0 && <Text style={styles.cardAmountSub}>per month</Text>}
+      </View>
       <Ionicons name="chevron-forward" size={14} color={S.textMuted} />
     </Pressable>
   );
@@ -238,16 +314,7 @@ export default function HomeScreen() {
 
         <HeroCard onEditBudget={() => setEditBudgetVisible(true)} />
 
-        <BudgetEditModal
-          visible={editBudgetVisible}
-          current={globalLimit}
-          currentPeriod={globalPeriod}
-          onClose={() => setEditBudgetVisible(false)}
-          onSave={(amount, period) => {
-            setGlobalLimit(amount);
-            setGlobalPeriod(period);
-          }}
-        />
+        <SubscriptionsCard />
 
         {/* Recent */}
         <View style={styles.sectionHeader}>
@@ -271,6 +338,16 @@ export default function HomeScreen() {
           </View>
         )}
       </ScrollView>
+      <BudgetEditModal
+        visible={editBudgetVisible}
+        current={globalLimit}
+        currentPeriod={globalPeriod}
+        onClose={() => setEditBudgetVisible(false)}
+        onSave={(amount, period) => {
+          setGlobalLimit(amount);
+          setGlobalPeriod(period);
+        }}
+      />
     </>
   );
 }
@@ -343,11 +420,25 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: 'rgba(255,255,255,0.5)',
   },
+  heroFlipArea: {
+    minHeight: 80,
+  },
   heroLabel: {
     fontSize: 12,
     fontWeight: '500',
     color: 'rgba(255,255,255,0.5)',
     marginBottom: 2,
+  },
+  flipHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginTop: 4,
+  },
+  flipHintText: {
+    fontSize: 10,
+    color: 'rgba(255,255,255,0.22)',
+    fontWeight: '400',
   },
   heroBudgetPill: {
     flexDirection: 'row',
@@ -428,6 +519,7 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     marginTop: 1,
   },
+
 
   // Insight
   insightCard: {

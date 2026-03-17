@@ -267,7 +267,7 @@ function HeroCard({ period, data, onShare }: { period: Period; data: InsightsDat
           <Text style={styles.heroVs} />
         )}
         <Pressable style={styles.shareBtn} onPress={onShare}>
-          <Ionicons name="share-outline" size={13} color="rgba(255,255,255,0.6)" />
+          <Ionicons name="share-outline" size={13} color="#FFFFFF" />
           <Text style={styles.shareBtnText}>Share</Text>
         </Pressable>
       </View>
@@ -692,7 +692,7 @@ const styles = StyleSheet.create({
   shareBtnText: {
     fontSize: 12,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.6)',
+    color: '#FFFFFF',
   },
   statsRow: {
     flexDirection: 'row',

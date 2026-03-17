@@ -193,7 +193,7 @@ function AccountDetailSheet({
       <View style={sh.root}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={{ justifyContent: 'flex-end' }}
+          style={{ flex: 1, justifyContent: 'flex-end' }}
           pointerEvents="box-none"
         >
           <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
@@ -348,11 +348,10 @@ function AccountDetailSheet({
 export default function AccountsScreen() {
   const insets   = useSafeAreaInsets();
   const accounts = useAccountStore((s) => s.accounts);
-  const getTotalBalance = useAccountStore((s) => s.getTotalBalance);
   const [showAdd,       setShowAdd]       = useState(false);
   const [detailAccount, setDetailAccount] = useState<Account | null>(null);
 
-  const total = getTotalBalance();
+  const total = accounts.reduce((sum, a) => sum + a.balance, 0);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>

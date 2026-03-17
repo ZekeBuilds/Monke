@@ -320,11 +320,12 @@ export default function ModalScreen() {
     if (parsedEntries.length === 0) return;
     Keyboard.dismiss();
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const isIncome = txType === 'income';
     for (const entry of parsedEntries) {
       saveTransaction({
         rawText:   text,
         merchant:  entry.merchant,
-        category:  entry.category,
+        category:  isIncome ? 'Income' : entry.category,
         amount:    entry.amount,
         quantity:  entry.quantity,
         type:      txType,
@@ -333,7 +334,7 @@ export default function ModalScreen() {
         status:    'parsed',
         parseTier: entry.parseTier,
         notes:     '',
-        color:     entry.color,
+        color:     isIncome ? S.green : entry.color,
       });
     }
     scheduleAllNotifications().catch(() => null);
@@ -460,7 +461,7 @@ export default function ModalScreen() {
                               : first.merchant}
                           </Text>
                           <View style={styles.previewRight}>
-                            {multiCount === 1 && (
+                            {multiCount === 1 && txType === 'expense' && (
                               <View style={[styles.catBadge, { backgroundColor: first.color + '22' }]}>
                                 <Text style={[styles.catBadgeText, { color: first.color }]}>
                                   {first.category}

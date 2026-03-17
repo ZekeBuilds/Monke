@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 import { useTransactionStore } from '@/stores/transaction-store';
+import { useAccountStore } from '@/stores/account-store';
 import type { Transaction as StoreTx } from '@/types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -31,6 +32,7 @@ interface Transaction {
   date: string;       // display date string
   dateGroup: string;  // section header key
   note: string;
+  accountId: string;
 }
 
 // ─── Helpers ─ store → display ────────────────────────────────────────────────
@@ -61,6 +63,7 @@ function toDisplayTx(tx: StoreTx): Transaction {
     dateGroup,
     note: tx.notes,
     type: tx.type,
+    accountId: tx.accountId,
   };
 }
 
@@ -111,10 +114,12 @@ function EditSheet({
   onDelete: (id: string) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [merchant, setMerchant] = useState(tx?.merchant ?? '');
-  const [amount,   setAmount]   = useState(tx ? String(tx.amount) : '');
-  const [category, setCategory] = useState(tx?.category ?? CATEGORIES[0].label);
-  const [note,     setNote]     = useState(tx?.note ?? '');
+  const accounts = useAccountStore((s) => s.accounts);
+  const [merchant,  setMerchant]  = useState(tx?.merchant ?? '');
+  const [amount,    setAmount]    = useState(tx ? String(tx.amount) : '');
+  const [category,  setCategory]  = useState(tx?.category ?? CATEGORIES[0].label);
+  const [note,      setNote]      = useState(tx?.note ?? '');
+  const [accountId, setAccountId] = useState(tx?.accountId ?? '');
 
   // Reset when tx changes
   React.useEffect(() => {
@@ -123,6 +128,7 @@ function EditSheet({
       setAmount(String(tx.amount));
       setCategory(tx.category);
       setNote(tx.note);
+      setAccountId(tx.accountId);
     }
   }, [tx?.id]);
 
@@ -139,6 +145,7 @@ function EditSheet({
       category,
       color: categoryColor(category),
       note,
+      accountId,
     });
     onClose();
   };
@@ -206,20 +213,42 @@ function EditSheet({
                 </View>
               </View>
 
-              {/* Category */}
+              {/* Category — expenses only */}
+              {tx.type === 'expense' && (
+                <View style={es.field}>
+                  <Text style={es.label}>Category</Text>
+                  <View style={es.catGrid}>
+                    {CATEGORIES.map((c) => {
+                      const active = category === c.label;
+                      return (
+                        <Pressable
+                          key={c.label}
+                          onPress={() => setCategory(c.label)}
+                          style={[es.catChip, active && { backgroundColor: c.color, borderColor: c.color }]}
+                        >
+                          <View style={[es.catDot, { backgroundColor: active ? '#FFFFFF' : c.color }]} />
+                          <Text style={[es.catChipText, active && { color: '#FFFFFF' }]}>{c.label}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+
+              {/* Account */}
               <View style={es.field}>
-                <Text style={es.label}>Category</Text>
+                <Text style={es.label}>Account</Text>
                 <View style={es.catGrid}>
-                  {CATEGORIES.map((c) => {
-                    const active = category === c.label;
+                  {accounts.map((acc) => {
+                    const active = accountId === acc.id;
                     return (
                       <Pressable
-                        key={c.label}
-                        onPress={() => setCategory(c.label)}
-                        style={[es.catChip, active && { backgroundColor: c.color, borderColor: c.color }]}
+                        key={acc.id}
+                        onPress={() => setAccountId(acc.id)}
+                        style={[es.catChip, active && { backgroundColor: acc.color, borderColor: acc.color }]}
                       >
-                        <View style={[es.catDot, { backgroundColor: active ? '#FFFFFF' : c.color }]} />
-                        <Text style={[es.catChipText, active && { color: '#FFFFFF' }]}>{c.label}</Text>
+                        <View style={[es.catDot, { backgroundColor: active ? '#FFFFFF' : acc.color }]} />
+                        <Text style={[es.catChipText, active && { color: '#FFFFFF' }]}>{acc.name}</Text>
                       </Pressable>
                     );
                   })}
@@ -280,6 +309,8 @@ export default function HistoryScreen() {
   const updateInStore  = useTransactionStore((s) => s.updateTransaction);
   const deleteInStore  = useTransactionStore((s) => s.deleteTransaction);
 
+  const adjustBalance = useAccountStore((s) => s.adjustBalance);
+
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [search,  setSearch]  = useState('');
 
@@ -296,12 +327,23 @@ export default function HistoryScreen() {
   const sections = groupByDate(filtered);
 
   const handleSave = (updated: Transaction) => {
+    const isIncome = updated.type === 'income';
+    const original = storeTxs.find((t) => t.id === updated.id);
+
+    // If account changed, move the balance effect between accounts
+    if (original && original.accountId !== updated.accountId) {
+      const sign = isIncome ? 1 : -1;
+      adjustBalance(original.accountId, -sign * original.amount); // reverse old
+      adjustBalance(updated.accountId,   sign * original.amount); // apply to new
+    }
+
     updateInStore(updated.id, {
-      merchant: updated.merchant,
-      amount:   updated.amount,
-      category: updated.category,
-      color:    updated.color,
-      notes:    updated.note,
+      merchant:  updated.merchant,
+      amount:    updated.amount,
+      category:  isIncome ? 'Income' : updated.category,
+      color:     isIncome ? S.green : updated.color,
+      notes:     updated.note,
+      accountId: updated.accountId,
     });
   };
 
@@ -367,10 +409,10 @@ export default function HistoryScreen() {
               <View style={[styles.txDot, { backgroundColor: item.color }]} />
               <View style={styles.txInfo}>
                 <Text style={styles.txMerchant}>{item.merchant}</Text>
-                <Text style={styles.txCategory}>{item.category}</Text>
+                <Text style={styles.txCategory}>{item.type === 'income' ? 'Income' : item.category}</Text>
               </View>
               <View style={styles.txRight}>
-                <Text style={[styles.txAmount, item.type === 'income' && styles.txAmountIncome]}>
+                <Text style={[styles.txAmount, item.type === 'income' ? styles.txAmountIncome : styles.txAmountExpense]}>
                   {item.type === 'income' ? '+' : '−'}{fmt(item.amount)}
                 </Text>
                 <Ionicons name="chevron-forward" size={14} color={S.textMuted} />
@@ -685,6 +727,9 @@ const styles = StyleSheet.create({
   },
   txAmountIncome: {
     color: S.green,
+  },
+  txAmountExpense: {
+    color: S.red,
   },
   sectionGap: {
     height: 6,

@@ -9,12 +9,19 @@ import {
   Modal,
   TextInput,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 import { useUserStore } from '@/stores/user-store';
+import { useBudgetStore } from '@/stores/budget-store';
+import type { BudgetPeriod } from '@/types';
+
+const PERIOD_OPTIONS: BudgetPeriod[] = ['Daily', 'Weekly', 'Monthly'];
+const fmt = (n: number) => '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 0 });
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -22,7 +29,6 @@ type Plan = 'free' | 'pro';
 
 // ─── Mock user state ──────────────────────────────────────────────────────────
 
-const PAYDAY_OPTIONS = Array.from({ length: 28 }, (_, i) => i + 1);
 const CURRENCY_OPTIONS = ['PHP', 'USD', 'SGD', 'JPY', 'EUR'];
 
 // ─── Small primitives ─────────────────────────────────────────────────────────
@@ -192,6 +198,139 @@ function EditNameModal({
   );
 }
 
+// ─── Budget Modal ─────────────────────────────────────────────────────────────
+
+function BudgetModal({
+  visible,
+  onClose,
+}: {
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const globalLimit  = useBudgetStore((s) => s.globalLimit);
+  const globalPeriod = useBudgetStore((s) => s.globalPeriod);
+  const setGlobalLimit  = useBudgetStore((s) => s.setGlobalLimit);
+  const setGlobalPeriod = useBudgetStore((s) => s.setGlobalPeriod);
+  const [draft,  setDraft]  = React.useState(String(globalLimit));
+  const [period, setPeriod] = React.useState<BudgetPeriod>(globalPeriod);
+
+  React.useEffect(() => {
+    if (visible) { setDraft(String(globalLimit)); setPeriod(globalPeriod); }
+  }, [visible]);
+
+  const handleSave = () => {
+    const n = parseFloat(draft);
+    if (n > 0) { setGlobalLimit(n); setGlobalPeriod(period); }
+    onClose();
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={bm.overlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ flex: 1, justifyContent: 'flex-end' }}
+        >
+          <View style={[bm.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
+            <View style={bm.handle} />
+            <Text style={bm.title}>Default budget</Text>
+
+            <View style={bm.segRow}>
+              {PERIOD_OPTIONS.map(p => (
+                <Pressable
+                  key={p}
+                  onPress={() => setPeriod(p)}
+                  style={[bm.seg, period === p && bm.segActive]}
+                >
+                  <Text style={[bm.segText, period === p && bm.segTextActive]}>{p}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={bm.amountRow}>
+              <Text style={bm.prefix}>₱</Text>
+              <TextInput
+                style={bm.input}
+                value={draft}
+                onChangeText={t => setDraft(t.replace(/[^0-9.]/g, ''))}
+                keyboardType="decimal-pad"
+                autoFocus
+                selectTextOnFocus
+                returnKeyType="done"
+                onSubmitEditing={handleSave}
+              />
+            </View>
+
+            <View style={bm.btnRow}>
+              <Pressable style={({ pressed }) => [bm.cancelBtn, pressed && { opacity: 0.6 }]} onPress={onClose}>
+                <Text style={bm.cancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable style={({ pressed }) => [bm.saveBtn, pressed && { opacity: 0.85 }]} onPress={handleSave}>
+                <Text style={bm.saveText}>Save</Text>
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
+  );
+}
+
+const bm = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: 'flex-end' },
+  sheet: {
+    backgroundColor: S.bgSurface,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 24,
+    elevation: 28,
+  },
+  handle: {
+    width: 36, height: 4, borderRadius: 2,
+    backgroundColor: S.border, alignSelf: 'center', marginBottom: 4,
+  },
+  title: { fontSize: 22, fontWeight: '700', color: S.text, letterSpacing: -0.5 },
+  segRow: { flexDirection: 'row', gap: 8 },
+  seg: {
+    flex: 1, paddingVertical: 10, borderRadius: S.radiusMd,
+    borderWidth: 1, borderColor: S.border, backgroundColor: S.bgPage, alignItems: 'center',
+  },
+  segActive: { backgroundColor: S.orange, borderColor: S.orange },
+  segText: { fontSize: 13, fontWeight: '600', color: S.textSub },
+  segTextActive: { color: '#FFFFFF' },
+  amountRow: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: S.bgPage, borderRadius: S.radiusMd,
+    borderWidth: 1, borderColor: S.border, paddingHorizontal: 16, marginTop: 4,
+  },
+  prefix: { fontSize: 22, fontWeight: '700', color: S.textSub, marginRight: 4 },
+  input: {
+    flex: 1, paddingVertical: 16,
+    fontSize: 28, fontWeight: '700', color: S.text, letterSpacing: -0.8,
+  },
+  btnRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  cancelBtn: {
+    flex: 1, paddingVertical: 16, borderRadius: S.radiusPill,
+    alignItems: 'center', borderWidth: 1, borderColor: S.border, backgroundColor: S.bgPage,
+  },
+  cancelText: { fontSize: 15, fontWeight: '600', color: S.textSub },
+  saveBtn: { flex: 2, paddingVertical: 16, borderRadius: S.radiusPill, alignItems: 'center', backgroundColor: S.orange },
+  saveText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+  accessoryBar: {
+    flexDirection: 'row', justifyContent: 'flex-end',
+    paddingHorizontal: 16, paddingVertical: 10,
+    backgroundColor: '#F2F2F7', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#C8C8CC',
+  },
+  accessoryDone: { fontSize: 16, fontWeight: '600', color: S.orange },
+});
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
@@ -199,20 +338,23 @@ export default function SettingsScreen() {
 
   const plan    = useUserStore((s) => s.plan);
   const setPlan = useUserStore((s) => s.setPlan);
+  const name    = useUserStore((s) => s.displayName) || 'You';
+  const storeName = useUserStore((s) => s.setName);
   const subsCountTowardBudget    = useUserStore((s) => s.subsCountTowardBudget);
   const setSubsCountTowardBudget = useUserStore((s) => s.setSubsCountTowardBudget);
-  const [name,          setName]          = useState('Josh');
-  const [payday,        setPayday]        = useState(15);
+  const globalLimit  = useBudgetStore((s) => s.globalLimit);
+  const globalPeriod = useBudgetStore((s) => s.globalPeriod);
+
   const [currency,      setCurrency]      = useState('PHP');
   const [notifications, setNotifications] = useState(true);
   const [weeklyRecap,   setWeeklyRecap]   = useState(true);
 
-  const [editNameOpen,     setEditNameOpen]     = useState(false);
-  const [paydayPickerOpen, setPaydayPickerOpen] = useState(false);
+  const [editNameOpen,       setEditNameOpen]       = useState(false);
+  const [budgetModalOpen,    setBudgetModalOpen]    = useState(false);
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
 
   const isPro = plan === 'pro';
-  const initials = name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
+  const initials = name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2) || '?';
 
   const handleSignOut = () => {
     Alert.alert('Sign out', 'Are you sure you want to sign out?', [
@@ -254,7 +396,6 @@ export default function SettingsScreen() {
           </View>
           <View style={styles.profileInfo}>
             <Text style={styles.profileName}>{name}</Text>
-            <Text style={styles.profileEmail}>josh@example.com</Text>
           </View>
           <Pressable
             style={({ pressed }) => [styles.editBtn, pressed && { opacity: 0.7 }]}
@@ -266,7 +407,7 @@ export default function SettingsScreen() {
 
         {/* ── Plan card ── */}
         {!isPro ? (
-          <Pressable style={styles.planCard}>
+          <Pressable style={styles.planCard} onPress={() => router.push('/pro')}>
             <View style={styles.planLeft}>
               <View style={styles.planBadge}>
                 <Text style={styles.planBadgeText}>FREE</Text>
@@ -290,18 +431,11 @@ export default function SettingsScreen() {
         <SectionLabel label="Budget" />
         <View style={styles.group}>
           <RowItem
-            icon="calendar-outline"
-            label="Payday"
-            value={`${payday}${payday === 1 ? 'st' : payday === 2 ? 'nd' : payday === 3 ? 'rd' : 'th'} of month`}
-            chevron
-            onPress={() => setPaydayPickerOpen(true)}
-          />
-          <RowItem
             icon="wallet-outline"
             label="Default budget"
-            value="₱15,000 / month"
+            value={`${fmt(globalLimit)} / ${globalPeriod.toLowerCase()}`}
             chevron
-            onPress={() => {}}
+            onPress={() => setBudgetModalOpen(true)}
           />
           <RowToggle
             icon="repeat-outline"
@@ -381,15 +515,6 @@ export default function SettingsScreen() {
 
       {/* Pickers */}
       <PickerModal
-        visible={paydayPickerOpen}
-        title="Payday"
-        options={PAYDAY_OPTIONS}
-        selected={payday}
-        onSelect={setPayday}
-        onClose={() => setPaydayPickerOpen(false)}
-        renderLabel={(d) => `${d}${d === 1 ? 'st' : d === 2 ? 'nd' : d === 3 ? 'rd' : 'th'} of the month`}
-      />
-      <PickerModal
         visible={currencyPickerOpen}
         title="Currency"
         options={CURRENCY_OPTIONS}
@@ -400,8 +525,12 @@ export default function SettingsScreen() {
       <EditNameModal
         visible={editNameOpen}
         current={name}
-        onSave={setName}
+        onSave={storeName}
         onClose={() => setEditNameOpen(false)}
+      />
+      <BudgetModal
+        visible={budgetModalOpen}
+        onClose={() => setBudgetModalOpen(false)}
       />
     </View>
   );
