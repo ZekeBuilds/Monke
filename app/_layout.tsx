@@ -71,6 +71,10 @@ export default function RootLayout() {
           name="history"
           options={{ headerShown: false, animation: 'slide_from_right' }}
         />
+        <Stack.Screen
+          name="pro"
+          options={{ presentation: 'modal', headerShown: false }}
+        />
       </Stack>
       <StatusBar style="dark" />
     </>

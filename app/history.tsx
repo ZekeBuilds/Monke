@@ -16,6 +16,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { S } from '@/constants/theme';
+import { useTransactionStore } from '@/stores/transaction-store';
+import type { Transaction as StoreTx } from '@/types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -25,9 +27,41 @@ interface Transaction {
   category: string;
   amount: number;
   color: string;
+  type: 'expense' | 'income';
   date: string;       // display date string
   dateGroup: string;  // section header key
   note: string;
+}
+
+// ─── Helpers ─ store → display ────────────────────────────────────────────────
+
+function toDisplayTx(tx: StoreTx): Transaction {
+  const d = new Date(tx.date);
+  const now = new Date();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+
+  const isToday = d.toDateString() === now.toDateString();
+  const isYesterday = d.toDateString() === yesterday.toDateString();
+
+  const dateStr = d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+  const dateGroup = isToday
+    ? 'Today'
+    : isYesterday
+    ? 'Yesterday'
+    : d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+
+  return {
+    id: tx.id,
+    merchant: tx.merchant,
+    category: tx.category,
+    amount: tx.amount,
+    color: tx.color,
+    date: dateStr,
+    dateGroup,
+    note: tx.notes,
+    type: tx.type,
+  };
 }
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
@@ -44,7 +78,6 @@ const CATEGORIES = [
   { label: 'Other',          color: S.dotGray   },
 ];
 
-const INITIAL_TXS: Transaction[] = [];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -211,7 +244,7 @@ function EditSheet({
                 <Text style={es.label}>Date</Text>
                 <View style={[es.input, es.dateRow]}>
                   <Ionicons name="calendar-outline" size={15} color={S.textSub} />
-                  <Text style={es.dateText}>{tx.date}, 2026</Text>
+                  <Text style={es.dateText}>{tx.date}</Text>
                 </View>
               </View>
             </ScrollView>
@@ -243,9 +276,14 @@ function EditSheet({
 
 export default function HistoryScreen() {
   const insets = useSafeAreaInsets();
-  const [txs,     setTxs]     = useState<Transaction[]>(INITIAL_TXS);
+  const storeTxs       = useTransactionStore((s) => s.transactions);
+  const updateInStore  = useTransactionStore((s) => s.updateTransaction);
+  const deleteInStore  = useTransactionStore((s) => s.deleteTransaction);
+
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [search,  setSearch]  = useState('');
+
+  const txs = storeTxs.map(toDisplayTx);
 
   const filtered = search.trim()
     ? txs.filter(
@@ -258,11 +296,17 @@ export default function HistoryScreen() {
   const sections = groupByDate(filtered);
 
   const handleSave = (updated: Transaction) => {
-    setTxs((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    updateInStore(updated.id, {
+      merchant: updated.merchant,
+      amount:   updated.amount,
+      category: updated.category,
+      color:    updated.color,
+      notes:    updated.note,
+    });
   };
 
   const handleDelete = (id: string) => {
-    setTxs((prev) => prev.filter((t) => t.id !== id));
+    deleteInStore(id);
   };
 
   return (
@@ -326,7 +370,9 @@ export default function HistoryScreen() {
                 <Text style={styles.txCategory}>{item.category}</Text>
               </View>
               <View style={styles.txRight}>
-                <Text style={styles.txAmount}>−{fmt(item.amount)}</Text>
+                <Text style={[styles.txAmount, item.type === 'income' && styles.txAmountIncome]}>
+                  {item.type === 'income' ? '+' : '−'}{fmt(item.amount)}
+                </Text>
                 <Ionicons name="chevron-forward" size={14} color={S.textMuted} />
               </View>
             </Pressable>
@@ -336,8 +382,12 @@ export default function HistoryScreen() {
         ListEmptyComponent={
           <View style={styles.empty}>
             <Ionicons name="receipt-outline" size={36} color={S.textMuted} />
-            <Text style={styles.emptyTitle}>No transactions found</Text>
-            <Text style={styles.emptySub}>Try a different search term</Text>
+            <Text style={styles.emptyTitle}>
+              {search.trim() ? 'No results' : 'No transactions yet'}
+            </Text>
+            <Text style={styles.emptySub}>
+              {search.trim() ? 'Try a different search term' : 'Log your first expense to get started'}
+            </Text>
           </View>
         }
       />
@@ -632,6 +682,9 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: S.text,
     letterSpacing: -0.2,
+  },
+  txAmountIncome: {
+    color: S.green,
   },
   sectionGap: {
     height: 6,

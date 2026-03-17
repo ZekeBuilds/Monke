@@ -432,11 +432,15 @@ function HeroCard({ subs }: { subs: Sub[] }) {
   );
 }
 
-function InsightCard() {
+function InsightCard({ subs }: { subs: Sub[] }) {
+  const paused = subs.filter((s) => !s.active);
+  if (paused.length === 0) return null;
+
+  const sub = paused[0];
   return (
     <View style={styles.insightCard}>
-      <Text style={styles.insightLabel}>Canva Pro is paused but renews in 3 days.</Text>
-      <Text style={styles.insightBody}>No usage in 6 weeks. Consider cancelling.</Text>
+      <Text style={styles.insightLabel}>{sub.name} is paused · due {sub.dueDate}.</Text>
+      <Text style={styles.insightBody}>Consider cancelling if you're no longer using it.</Text>
     </View>
   );
 }
@@ -525,7 +529,7 @@ function SubscriptionsScreenInner() {
         showsVerticalScrollIndicator={false}
       >
         <HeroCard subs={subs} />
-        <InsightCard />
+        <InsightCard subs={subs} />
 
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>All subscriptions</Text>

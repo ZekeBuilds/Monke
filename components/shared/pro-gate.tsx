@@ -85,11 +85,6 @@ function PaywallScreen({
       ]}
       showsVerticalScrollIndicator={false}
     >
-      {/* Lock icon */}
-      <View style={pw.iconWrap}>
-        <Ionicons name="lock-closed" size={28} color={S.orange} />
-      </View>
-
       {/* Heading */}
       <Text style={pw.tag}>PRO FEATURE</Text>
       <Text style={pw.title}>{feature}</Text>
@@ -125,7 +120,7 @@ function PaywallScreen({
           </View>
         </View>
         <View style={pw.priceDivider} />
-        <Text style={pw.priceAlt}>or ₱999/yr  ·  ₱2,499 lifetime</Text>
+        <Text style={pw.priceAlt}>or ₱999/yr</Text>
       </View>
 
       {/* CTAs */}

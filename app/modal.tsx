@@ -420,7 +420,8 @@ export default function ModalScreen() {
                         style={[styles.modeTab, active && styles.modeTabActive]}
                         onPress={() => {
                           if (locked) {
-                            router.push('/settings');
+                            setVisible(false);
+                            setTimeout(() => router.replace('/pro'), 320);
                             return;
                           }
                           setMode(m);
