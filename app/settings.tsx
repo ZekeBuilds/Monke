@@ -11,6 +11,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -94,6 +95,123 @@ function RowToggle({
         ios_backgroundColor={S.border}
       />
     </View>
+  );
+}
+
+// ─── Legal Content ────────────────────────────────────────────────────────────
+
+const PRIVACY_POLICY = [
+  {
+    heading: 'Overview',
+    body: 'Monke is built by Fourpixels. We take your privacy seriously. This app is designed to work entirely on your device — your financial data never leaves your phone unless you explicitly enable Pro sync.',
+  },
+  {
+    heading: 'Data We Collect',
+    body: 'Monke stores your transactions, accounts, budgets, and subscriptions locally on your device using encrypted on-device storage. We do not collect, transmit, or sell any of your personal or financial data.',
+  },
+  {
+    heading: 'Pro Sync (Optional)',
+    body: 'If you upgrade to Pro and enable cross-device sync, your data is encrypted and synced to our secure backend (Convex). This is strictly opt-in. You can delete your synced data at any time from Settings.',
+  },
+  {
+    heading: 'Analytics',
+    body: 'We may collect anonymous, non-identifiable usage analytics (e.g. app crashes, feature usage counts) to improve the app. This data cannot be linked to you or your financial activity.',
+  },
+  {
+    heading: 'Third-Party Services',
+    body: 'Monke uses RevenueCat to process subscription payments. Payment information is handled entirely by RevenueCat and Apple/Google — Fourpixels never sees your card or billing details.',
+  },
+  {
+    heading: 'Data Deletion',
+    body: 'You can delete all your local data at any time by uninstalling the app. Pro users can delete their synced data from Settings → Delete account.',
+  },
+  {
+    heading: 'Contact',
+    body: 'Questions about your privacy? Reach us at hello@fourpixels.dev',
+  },
+];
+
+const TERMS_OF_SERVICE = [
+  {
+    heading: 'Acceptance',
+    body: 'By downloading or using Monke, you agree to these Terms of Service. If you do not agree, please do not use the app. These terms are governed by the laws of the Republic of the Philippines.',
+  },
+  {
+    heading: 'The Service',
+    body: 'Monke is a personal expense tracking app developed by Fourpixels. It is provided "as is" for personal, non-commercial use. We reserve the right to modify, suspend, or discontinue the service at any time.',
+  },
+  {
+    heading: 'Free & Pro Plans',
+    body: 'Monke offers a free tier with core features and a Pro tier with advanced features (AI insights, unlimited history, cross-device sync, and more). Pro subscriptions are billed monthly, yearly, or as a one-time lifetime purchase through the App Store or Google Play.',
+  },
+  {
+    heading: 'Subscriptions & Refunds',
+    body: 'Subscriptions auto-renew unless cancelled at least 24 hours before the end of the billing period. Refunds are handled by Apple or Google according to their respective policies. Fourpixels does not process refunds directly.',
+  },
+  {
+    heading: 'Your Data',
+    body: 'You own your data. Monke does not claim any ownership over your financial records. We will not share, sell, or use your data for advertising purposes.',
+  },
+  {
+    heading: 'Accuracy',
+    body: 'Monke is a personal finance tool for tracking purposes only. It is not a licensed financial advisor. Always verify important financial decisions with a qualified professional.',
+  },
+  {
+    heading: 'Limitation of Liability',
+    body: 'Fourpixels is not liable for any financial losses, data loss, or damages arising from the use of Monke. Use the app at your own discretion.',
+  },
+  {
+    heading: 'Contact',
+    body: 'Questions about these terms? Reach us at hello@fourpixels.dev',
+  },
+];
+
+// ─── Legal Sheet ──────────────────────────────────────────────────────────────
+
+function LegalSheet({
+  type,
+  onClose,
+}: {
+  type: 'privacy' | 'terms' | null;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const isPrivacy = type === 'privacy';
+  const title = isPrivacy ? 'Privacy Policy' : 'Terms of Service';
+  const sections = isPrivacy ? PRIVACY_POLICY : TERMS_OF_SERVICE;
+  const lastUpdated = 'March 2025';
+
+  return (
+    <Modal visible={type !== null} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={legal.root}>
+        <View style={[legal.sheet, { paddingBottom: Math.max(insets.bottom + 12, 28) }]}>
+          <View style={legal.handle} />
+
+          <View style={legal.titleRow}>
+            <Text style={legal.title}>{title}</Text>
+            <Pressable onPress={onClose} style={legal.closeBtn} hitSlop={14}>
+              <Ionicons name="close" size={16} color={S.textSub} />
+            </Pressable>
+          </View>
+          <Text style={legal.meta}>Fourpixels · Last updated {lastUpdated}</Text>
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={legal.scrollContent}
+          >
+            {sections.map((s, i) => (
+              <View key={i} style={legal.section}>
+                <Text style={legal.sectionHeading}>{s.heading}</Text>
+                <Text style={legal.sectionBody}>{s.body}</Text>
+              </View>
+            ))}
+            <Pressable onPress={() => Linking.openURL('mailto:hello@fourpixels.dev')}>
+              <Text style={legal.emailLink}>hello@fourpixels.dev</Text>
+            </Pressable>
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -352,6 +470,7 @@ export default function SettingsScreen() {
   const [editNameOpen,       setEditNameOpen]       = useState(false);
   const [budgetModalOpen,    setBudgetModalOpen]    = useState(false);
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
+  const [legalSheet,         setLegalSheet]         = useState<'privacy' | 'terms' | null>(null);
 
   const isPro = plan === 'pro';
   const initials = name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2) || '?';
@@ -474,10 +593,10 @@ export default function SettingsScreen() {
         {/* ── App ── */}
         <SectionLabel label="App" />
         <View style={styles.group}>
-          <RowItem icon="star-outline"              label="Rate Monke"        chevron onPress={() => {}} />
-          <RowItem icon="mail-outline"              label="Contact support"   chevron onPress={() => {}} />
-          <RowItem icon="document-text-outline"     label="Privacy policy"    chevron onPress={() => {}} />
-          <RowItem icon="shield-checkmark-outline"  label="Terms of service"  chevron onPress={() => {}} />
+          <RowItem icon="star-outline"              label="Rate Monke"        chevron onPress={() => Linking.openURL('https://apps.apple.com')} />
+          <RowItem icon="mail-outline"              label="Contact support"   chevron onPress={() => Linking.openURL('mailto:hello@fourpixels.dev')} />
+          <RowItem icon="document-text-outline"     label="Privacy policy"    chevron onPress={() => setLegalSheet('privacy')} />
+          <RowItem icon="shield-checkmark-outline"  label="Terms of service"  chevron onPress={() => setLegalSheet('terms')} />
           <RowItem icon="information-circle-outline" label="Version"          value="1.0.0" last />
         </View>
 
@@ -531,6 +650,10 @@ export default function SettingsScreen() {
       <BudgetModal
         visible={budgetModalOpen}
         onClose={() => setBudgetModalOpen(false)}
+      />
+      <LegalSheet
+        type={legalSheet}
+        onClose={() => setLegalSheet(null)}
       />
     </View>
   );
@@ -600,6 +723,64 @@ const nm = StyleSheet.create({
     alignItems: 'center', backgroundColor: S.orange,
   },
   saveText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+});
+
+// ─── Legal sheet styles ───────────────────────────────────────────────────────
+
+const legal = StyleSheet.create({
+  root: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  sheet: {
+    backgroundColor: S.bgSurface,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    maxHeight: '88%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
+    elevation: 24,
+    gap: 4,
+  },
+  handle: {
+    width: 36, height: 4, borderRadius: 2,
+    backgroundColor: S.border, alignSelf: 'center', marginBottom: 8,
+  },
+  titleRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  title: {
+    fontSize: 22, fontWeight: '700', color: S.text, letterSpacing: -0.5,
+  },
+  closeBtn: {
+    width: 30, height: 30, borderRadius: 15,
+    backgroundColor: S.bgPage, borderWidth: 1, borderColor: S.border,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  meta: {
+    fontSize: 12, color: S.textMuted, fontWeight: '400', marginBottom: 8,
+  },
+  scrollContent: {
+    gap: 20, paddingBottom: 8,
+  },
+  section: {
+    gap: 5,
+  },
+  sectionHeading: {
+    fontSize: 13, fontWeight: '700', color: S.text, letterSpacing: -0.1,
+  },
+  sectionBody: {
+    fontSize: 13, color: S.textSub, fontWeight: '400', lineHeight: 20,
+  },
+  emailLink: {
+    fontSize: 13, color: S.orange, fontWeight: '500',
+  },
 });
 
 // ─── Screen styles ────────────────────────────────────────────────────────────
