@@ -11,6 +11,8 @@ import {
   ScrollView,
   Dimensions,
   Keyboard,
+  Animated as RNAnimated,
+  PanResponder,
 } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -278,15 +280,33 @@ export default function ModalScreen() {
   const [txType,          setTxType]          = useState<TxType>('expense');
   const [logged,          setLogged]          = useState(false);
 
-  const accounts       = useAccountStore((s) => s.accounts);
-  const defaultAccount = useAccountStore((s) => s.getDefault());
+  const accounts = useAccountStore((s) => s.accounts);
 
-  // Set default account once loaded
+  // Default to first account
   useEffect(() => {
-    if (defaultAccount && !selectedAccountId) {
-      setSelectedAccountId(defaultAccount.id);
+    if (accounts.length > 0 && !selectedAccountId) {
+      setSelectedAccountId(accounts[0].id);
     }
-  }, [defaultAccount?.id]);
+  }, [accounts.length]);
+
+  // Swipe-to-dismiss
+  const translateY = useRef(new RNAnimated.Value(0)).current;
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderMove: (_, gs) => {
+        if (gs.dy > 0) translateY.setValue(gs.dy);
+      },
+      onPanResponderRelease: (_, gs) => {
+        if (gs.dy > 100 || gs.vy > 0.4) {
+          handleClose();
+        } else {
+          RNAnimated.spring(translateY, { toValue: 0, useNativeDriver: true }).start();
+        }
+      },
+    }),
+  ).current;
 
   // Debounced async parsing — 300ms after user stops typing
   useEffect(() => {
@@ -304,10 +324,24 @@ export default function ModalScreen() {
   const handleTextChange = (val: string) => {
     setText(val);
     const lower = val.toLowerCase();
+
+    // Income / expense detection
     if (val.trimStart().startsWith('+') || lower.includes('income') || lower.includes('salary') || lower.includes('freelance')) {
       setTxType('income');
     } else if (val.trimStart().startsWith('-') || lower.includes('expense')) {
       setTxType('expense');
+    }
+
+    // Account detection — update chip in real-time (longest name wins)
+    const sorted = [...accounts].sort((a, b) => b.name.length - a.name.length);
+    for (const acc of sorted) {
+      const name = acc.name.toLowerCase().trim();
+      if (!name) continue;
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`\\b${escaped}\\b`, 'i').test(lower)) {
+        setSelectedAccountId(acc.id);
+        return;
+      }
     }
   };
 
@@ -372,13 +406,17 @@ export default function ModalScreen() {
           <ReceiptScanner onClose={() => setMode('text')} onResult={handleReceiptResult} />
         ) : (
           <View style={styles.modalRoot}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
             <KeyboardAvoidingView
               behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
               style={styles.kvWrap}
-          pointerEvents="box-none"
             >
-              <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24) }]}>
-                <View style={styles.handle} />
+              <RNAnimated.View
+                style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24), transform: [{ translateY }] }]}
+              >
+                <View style={styles.handleWrap} {...panResponder.panHandlers}>
+                  <View style={styles.handle} />
+                </View>
 
                 {/* Type toggle + close */}
                 <View style={styles.titleRow}>
@@ -535,7 +573,7 @@ export default function ModalScreen() {
                     />
                   </Pressable>
                 )}
-              </View>
+              </RNAnimated.View>
             </KeyboardAvoidingView>
           </View>
         )}
@@ -549,7 +587,8 @@ export default function ModalScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   modalRoot: { flex: 1, justifyContent: 'flex-end' },
-  kvWrap: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end' },
+  kvWrap: { width: '100%' },
+  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   sheet: {
     backgroundColor: S.bgSurface,
     borderTopLeftRadius: 32,

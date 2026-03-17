@@ -12,14 +12,16 @@ import {
   KeyboardAvoidingView,
   Platform,
   Linking,
+  Animated,
 } from 'react-native';
+import { useSwipeDismiss } from '@/hooks/use-swipe-dismiss';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
-import type { BudgetPeriod } from '@/types';
+import type { BudgetPeriod, Currency } from '@/types';
 
 const PERIOD_OPTIONS: BudgetPeriod[] = ['Daily', 'Weekly', 'Monthly'];
 const fmt = (n: number) => '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 0 });
@@ -30,7 +32,7 @@ type Plan = 'free' | 'pro';
 
 // ─── Mock user state ──────────────────────────────────────────────────────────
 
-const CURRENCY_OPTIONS = ['PHP', 'USD', 'SGD', 'JPY', 'EUR'];
+const CURRENCY_OPTIONS: Currency[] = ['PHP', 'USD', 'SGD', 'JPY', 'EUR'];
 
 // ─── Small primitives ─────────────────────────────────────────────────────────
 
@@ -176,6 +178,7 @@ function LegalSheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { translateY, panHandlers } = useSwipeDismiss(onClose);
   const isPrivacy = type === 'privacy';
   const title = isPrivacy ? 'Privacy Policy' : 'Terms of Service';
   const sections = isPrivacy ? PRIVACY_POLICY : TERMS_OF_SERVICE;
@@ -184,8 +187,11 @@ function LegalSheet({
   return (
     <Modal visible={type !== null} transparent animationType="slide" onRequestClose={onClose}>
       <View style={legal.root}>
-        <View style={[legal.sheet, { paddingBottom: Math.max(insets.bottom + 12, 28) }]}>
-          <View style={legal.handle} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Animated.View style={[legal.sheet, { paddingBottom: Math.max(insets.bottom + 12, 28), transform: [{ translateY }] }]}>
+          <View style={legal.handleWrap} {...panHandlers}>
+            <View style={legal.handle} />
+          </View>
 
           <View style={legal.titleRow}>
             <Text style={legal.title}>{title}</Text>
@@ -209,7 +215,7 @@ function LegalSheet({
               <Text style={legal.emailLink}>hello@fourpixels.dev</Text>
             </Pressable>
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -235,11 +241,15 @@ function PickerModal<T extends string | number>({
   renderLabel?: (v: T) => string;
 }) {
   const insets = useSafeAreaInsets();
+  const { translateY, panHandlers } = useSwipeDismiss(onClose);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={pm.overlay} onPress={onClose}>
-        <Pressable style={[pm.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24) }]}>
-          <View style={pm.handle} />
+      <View style={pm.root}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Animated.View style={[pm.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24), transform: [{ translateY }] }]}>
+          <View style={pm.handleWrap} {...panHandlers}>
+            <View style={pm.handle} />
+          </View>
           <Text style={pm.title}>{title}</Text>
           <ScrollView showsVerticalScrollIndicator={false} style={pm.scroll}>
             {options.map((opt, idx) => {
@@ -259,8 +269,8 @@ function PickerModal<T extends string | number>({
               );
             })}
           </ScrollView>
-        </Pressable>
-      </Pressable>
+        </Animated.View>
+      </View>
     </Modal>
   );
 }
@@ -280,37 +290,46 @@ function EditNameModal({
 }) {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState(current);
+  const { translateY, panHandlers } = useSwipeDismiss(onClose);
   React.useEffect(() => { if (visible) setDraft(current); }, [visible]);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={pm.overlay}>
-        <View style={[pm.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24) }]}>
-          <View style={pm.handle} />
-          <Text style={pm.title}>Your name</Text>
-          <TextInput
-            style={nm.input}
-            value={draft}
-            onChangeText={setDraft}
-            autoFocus
-            placeholder="Enter your name"
-            placeholderTextColor={S.textMuted}
-            returnKeyType="done"
-            onSubmitEditing={() => { onSave(draft.trim()); onClose(); }}
-          />
-          <View style={nm.btnRow}>
-            <Pressable style={nm.cancelBtn} onPress={onClose}>
-              <Text style={nm.cancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable
-              style={[nm.saveBtn, !draft.trim() && { backgroundColor: S.border }]}
-              disabled={!draft.trim()}
-              onPress={() => { onSave(draft.trim()); onClose(); }}
-            >
-              <Text style={[nm.saveText, !draft.trim() && { color: S.textMuted }]}>Save</Text>
-            </Pressable>
-          </View>
-        </View>
+      <View style={nm.overlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ width: '100%' }}
+        >
+          <Animated.View style={[nm.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24), transform: [{ translateY }] }]}>
+            <View style={nm.handleWrap} {...panHandlers}>
+              <View style={nm.handle} />
+            </View>
+            <Text style={nm.title}>Your name</Text>
+            <TextInput
+              style={nm.input}
+              value={draft}
+              onChangeText={setDraft}
+              autoFocus
+              placeholder="Enter your name"
+              placeholderTextColor={S.textMuted}
+              returnKeyType="done"
+              onSubmitEditing={() => { onSave(draft.trim()); onClose(); }}
+            />
+            <View style={nm.btnRow}>
+              <Pressable style={nm.cancelBtn} onPress={onClose}>
+                <Text style={nm.cancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={[nm.saveBtn, !draft.trim() && { backgroundColor: S.border }]}
+                disabled={!draft.trim()}
+                onPress={() => { onSave(draft.trim()); onClose(); }}
+              >
+                <Text style={[nm.saveText, !draft.trim() && { color: S.textMuted }]}>Save</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+        </KeyboardAvoidingView>
       </View>
     </Modal>
   );
@@ -332,6 +351,7 @@ function BudgetModal({
   const setGlobalPeriod = useBudgetStore((s) => s.setGlobalPeriod);
   const [draft,  setDraft]  = React.useState(String(globalLimit));
   const [period, setPeriod] = React.useState<BudgetPeriod>(globalPeriod);
+  const { translateY, panHandlers } = useSwipeDismiss(onClose);
 
   React.useEffect(() => {
     if (visible) { setDraft(String(globalLimit)); setPeriod(globalPeriod); }
@@ -346,12 +366,15 @@ function BudgetModal({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={bm.overlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={{ flex: 1, justifyContent: 'flex-end' }}
+          style={{ width: '100%' }}
         >
-          <View style={[bm.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
-            <View style={bm.handle} />
+          <Animated.View style={[bm.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
+            <View style={bm.handleWrap} {...panHandlers}>
+              <View style={bm.handle} />
+            </View>
             <Text style={bm.title}>Default budget</Text>
 
             <View style={bm.segRow}>
@@ -388,7 +411,7 @@ function BudgetModal({
                 <Text style={bm.saveText}>Save</Text>
               </Pressable>
             </View>
-          </View>
+          </Animated.View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -396,7 +419,8 @@ function BudgetModal({
 }
 
 const bm = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end' },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   sheet: {
     backgroundColor: S.bgSurface,
     borderTopLeftRadius: 32,
@@ -454,16 +478,17 @@ const bm = StyleSheet.create({
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
 
-  const plan    = useUserStore((s) => s.plan);
-  const setPlan = useUserStore((s) => s.setPlan);
-  const name    = useUserStore((s) => s.displayName) || 'You';
-  const storeName = useUserStore((s) => s.setName);
+  const plan        = useUserStore((s) => s.plan);
+  const setPlan     = useUserStore((s) => s.setPlan);
+  const name        = useUserStore((s) => s.displayName) || 'You';
+  const storeName   = useUserStore((s) => s.setName);
+  const currency    = useUserStore((s) => s.currency);
+  const setCurrency = useUserStore((s) => s.setCurrency);
   const subsCountTowardBudget    = useUserStore((s) => s.subsCountTowardBudget);
   const setSubsCountTowardBudget = useUserStore((s) => s.setSubsCountTowardBudget);
   const globalLimit  = useBudgetStore((s) => s.globalLimit);
   const globalPeriod = useBudgetStore((s) => s.globalPeriod);
 
-  const [currency,      setCurrency]      = useState('PHP');
   const [notifications, setNotifications] = useState(true);
   const [weeklyRecap,   setWeeklyRecap]   = useState(true);
 
@@ -638,7 +663,7 @@ export default function SettingsScreen() {
         title="Currency"
         options={CURRENCY_OPTIONS}
         selected={currency}
-        onSelect={setCurrency}
+        onSelect={(v) => setCurrency(v as Currency)}
         onClose={() => setCurrencyPickerOpen(false)}
       />
       <EditNameModal
@@ -662,11 +687,12 @@ export default function SettingsScreen() {
 // ─── Picker / name modal styles ───────────────────────────────────────────────
 
 const pm = StyleSheet.create({
-  overlay: {
+  root: {
     flex: 1,
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
+  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   sheet: {
     backgroundColor: S.bgSurface,
     borderTopLeftRadius: 32,
@@ -706,12 +732,26 @@ const pm = StyleSheet.create({
 });
 
 const nm = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
+  sheet: {
+    backgroundColor: S.bgSurface,
+    borderTopLeftRadius: 32, borderTopRightRadius: 32,
+    paddingHorizontal: 20, paddingTop: 10, gap: 14,
+    shadowColor: '#000', shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.08, shadowRadius: 20, elevation: 24,
+  },
+  handle: {
+    width: 36, height: 4, borderRadius: 2,
+    backgroundColor: S.border, alignSelf: 'center', marginBottom: 2,
+  },
+  title: { fontSize: 20, fontWeight: '700', color: S.text, letterSpacing: -0.4 },
   input: {
     backgroundColor: S.bgPage, borderRadius: 14, borderWidth: 1,
-    borderColor: S.border, paddingHorizontal: 14, paddingVertical: 14,
+    borderColor: S.border, paddingHorizontal: 16, paddingVertical: 15,
     fontSize: 17, color: S.text, fontWeight: '500',
   },
-  btnRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  btnRow: { flexDirection: 'row', gap: 10 },
   cancelBtn: {
     flex: 1, paddingVertical: 15, borderRadius: S.radiusPill,
     alignItems: 'center', borderWidth: 1, borderColor: S.border,
@@ -733,6 +773,7 @@ const legal = StyleSheet.create({
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
+  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   sheet: {
     backgroundColor: S.bgSurface,
     borderTopLeftRadius: 32,

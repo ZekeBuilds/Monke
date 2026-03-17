@@ -75,6 +75,10 @@ export default function RootLayout() {
           name="pro"
           options={{ presentation: 'modal', headerShown: false }}
         />
+        <Stack.Screen
+          name="ai-chat"
+          options={{ headerShown: false, animation: 'slide_from_right' }}
+        />
       </Stack>
       <StatusBar style="dark" />
     </>

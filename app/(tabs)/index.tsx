@@ -255,16 +255,16 @@ function SubscriptionsCard() {
       onPress={() => router.push('/(tabs)/subscriptions')}
     >
       <View style={{ flex: 1 }}>
-        <Text style={styles.cardTitle}>Subscriptions</Text>
+        <Text style={styles.cardTitle}>Recurring this month</Text>
         <Text style={styles.cardSub}>
-          {active.length === 0 ? 'None tracked yet' : `${active.length} active`}
+          {active.length === 0 ? 'No subscriptions tracked' : `${active.length} active subscription${active.length !== 1 ? 's' : ''}`}
         </Text>
       </View>
       <View style={styles.cardRight}>
-        <Text style={styles.cardAmount}>
+        <Text style={[styles.cardAmount, active.length > 0 && { color: S.orange }]}>
           {active.length > 0 ? fmt(Math.round(total)) : '—'}
         </Text>
-        {active.length > 0 && <Text style={styles.cardAmountSub}>per month</Text>}
+        {active.length > 0 && <Text style={styles.cardAmountSub}>this month</Text>}
       </View>
       <Ionicons name="chevron-forward" size={14} color={S.textMuted} />
     </Pressable>
@@ -436,9 +436,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   flipHintText: {
-    fontSize: 10,
-    color: 'rgba(255,255,255,0.22)',
-    fontWeight: '400',
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.45)',
+    fontWeight: '500',
   },
   heroBudgetPill: {
     flexDirection: 'row',
@@ -447,12 +447,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: S.radiusPill,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
   },
   heroBudgetPillText: {
     fontSize: 12,
-    fontWeight: '500',
-    color: 'rgba(255,255,255,0.45)',
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.7)',
   },
   heroAmount: {
     fontSize: 50,

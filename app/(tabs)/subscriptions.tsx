@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Dimensions,
+  Animated as RNAnimated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +19,7 @@ import Animated, {
   useAnimatedStyle,
   withSpring,
 } from 'react-native-reanimated';
+import { useSwipeDismiss } from '@/hooks/use-swipe-dismiss';
 import { S } from '@/constants/theme';
 import { useSubscriptionStore } from '@/stores/subscription-store';
 import type { Subscription, Frequency } from '@/types';
@@ -188,6 +190,7 @@ function AddSubSheet({
   };
 
   const canSave = name.trim().length > 0 && parseFloat(amount) > 0;
+  const { translateY, panHandlers } = useSwipeDismiss(handleClose);
 
   const handleSave = useCallback(() => {
     if (!canSave) return;
@@ -211,13 +214,12 @@ function AddSubSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
       <View style={sh.overlay}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={sh.kvWrap}
-          pointerEvents="box-none"
-        >
-          <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
-            <View style={sh.handle} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={sh.kvWrap}>
+          <RNAnimated.View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
+            <View style={sh.handleWrap} {...panHandlers}>
+              <View style={sh.handle} />
+            </View>
 
             <View style={sh.titleRow}>
               <Text style={sh.title}>Add Subscription</Text>
@@ -292,7 +294,7 @@ function AddSubSheet({
                 </Text>
               </Pressable>
             </ScrollView>
-          </View>
+          </RNAnimated.View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -333,6 +335,13 @@ function SubDetailSheet({
     }
   }, [sub?.id]);
 
+  const handleClose = () => {
+    setEditing(false);
+    onClose();
+  };
+
+  const { translateY, panHandlers: detailPanHandlers } = useSwipeDismiss(handleClose);
+
   if (!sub) return null;
 
   const active = isActive(sub);
@@ -350,21 +359,15 @@ function SubDetailSheet({
     setEditing(false);
   };
 
-  const handleClose = () => {
-    setEditing(false);
-    onClose();
-  };
-
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
       <View style={sh.overlay}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={sh.kvWrap}
-          pointerEvents="box-none"
-        >
-          <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
-            <View style={sh.handle} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={sh.kvWrap}>
+          <RNAnimated.View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
+            <View style={sh.handleWrap} {...detailPanHandlers}>
+              <View style={sh.handle} />
+            </View>
 
             <View style={sh.titleRow}>
               <Text style={sh.title}>{editing ? 'Edit Subscription' : sub.name}</Text>
@@ -480,7 +483,7 @@ function SubDetailSheet({
                 </Pressable>
               </>
             )}
-          </View>
+          </RNAnimated.View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -675,8 +678,7 @@ const sh = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   kvWrap: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: 'flex-end',
+    width: '100%',
   },
   sheet: {
     backgroundColor: S.bgSurface,
@@ -696,13 +698,12 @@ const sh = StyleSheet.create({
     gap: 12,
     paddingBottom: 4,
   },
+  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   handle: {
     width: 36,
     height: 4,
     borderRadius: 2,
     backgroundColor: S.border,
-    alignSelf: 'center',
-    marginBottom: 2,
   },
   titleRow: {
     flexDirection: 'row',

@@ -11,11 +11,36 @@
  */
 
 import { parseWithTier1, splitEntries } from '@/lib/parsers/tier1-local';
-import { getDefaultAccount } from '@/lib/storage/accounts';
-import type { ParsedEntry } from '@/types';
+import { getDefaultAccount, getAllAccounts } from '@/lib/storage/accounts';
+import type { ParsedEntry, Account } from '@/types';
 
 export interface ParseOptions {
   accountId?: string; // override default account
+}
+
+// ─── Account name detection ───────────────────────────────────────────────────
+// Strips account name from input text and returns the matching account ID.
+// Sorts by name length descending so "gcash" matches before "cash".
+
+function resolveAccountFromText(
+  text: string,
+  accounts: Account[],
+): { accountId: string; strippedText: string } | null {
+  const normalized = text.toLowerCase();
+  const sorted = [...accounts].sort((a, b) => b.name.length - a.name.length);
+
+  for (const account of sorted) {
+    const name = account.name.toLowerCase().trim();
+    if (!name) continue;
+    // Escape regex special chars, then match as whole word
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`\\b${escaped}\\b`, 'i');
+    if (regex.test(normalized)) {
+      const strippedText = normalized.replace(regex, '').replace(/\s+/g, ' ').trim();
+      return { accountId: account.id, strippedText };
+    }
+  }
+  return null;
 }
 
 export async function parseEntry(
@@ -25,13 +50,19 @@ export async function parseEntry(
   const input = rawInput.trim();
   if (!input) return [];
 
-  const accountId = options.accountId ?? getDefaultAccount()?.id;
-  const parts     = splitEntries(input);
+  const defaultAccountId = options.accountId ?? getDefaultAccount()?.id;
+  const accounts = getAllAccounts();
+  const parts    = splitEntries(input);
   const results: ParsedEntry[] = [];
 
   for (const part of parts) {
+    // ── Detect account name in text ──────────────────────────────────────────
+    const accountMatch = resolveAccountFromText(part, accounts);
+    const resolvedAccountId = accountMatch?.accountId ?? defaultAccountId;
+    const textForParsing    = accountMatch?.strippedText ?? part;
+
     // ── Tier 1 ───────────────────────────────────────────────────────────────
-    const t1 = parseWithTier1(part, accountId);
+    const t1 = parseWithTier1(textForParsing, resolvedAccountId);
     if (t1) {
       results.push(t1);
       continue;
@@ -39,16 +70,16 @@ export async function parseEntry(
 
     // ── Tier 2 (cache + fuzzy) ───────────────────────────────────────────────
     // TODO (Step 7): implement tier2-cache.ts and call it here
-    // const t2 = await parseWithTier2(part, accountId);
+    // const t2 = await parseWithTier2(textForParsing, resolvedAccountId);
     // if (t2) { results.push(t2); continue; }
 
     // ── Tier 3 (AI fallback) ─────────────────────────────────────────────────
     // TODO (Step 8): implement tier3-ai.ts and call it here
-    // const t3 = await parseWithTier3(part, accountId);
+    // const t3 = await parseWithTier3(textForParsing, resolvedAccountId);
     // if (t3) { results.push(t3); continue; }
 
     // ── Unresolved — return a pending entry so the user can fill it in ───────
-    results.push(buildPendingEntry(part, accountId));
+    results.push(buildPendingEntry(part, resolvedAccountId));
   }
 
   return results;

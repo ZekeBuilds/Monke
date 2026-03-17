@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,8 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  Animated,
+  PanResponder,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -45,7 +47,6 @@ function AddAccountSheet({
   const [color,   setColor]   = useState(S.dotBlue);
 
   const reset = () => { setName(''); setBalance(''); setColor(S.dotBlue); };
-
   const handleClose = () => { reset(); onClose(); };
 
   const handleAdd = () => {
@@ -57,16 +58,26 @@ function AddAccountSheet({
 
   const canAdd = name.trim().length > 0;
 
+  const translateY = useRef(new Animated.Value(0)).current;
+  const pan = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderMove: (_, gs) => { if (gs.dy > 0) translateY.setValue(gs.dy); },
+    onPanResponderRelease: (_, gs) => {
+      if (gs.dy > 100 || gs.vy > 0.4) { handleClose(); }
+      else { Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start(); }
+    },
+  })).current;
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
       <View style={sh.root}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={sh.kvWrap}
-          pointerEvents="box-none"
-        >
-          <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
-            <View style={sh.handle} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={sh.kvWrap}>
+          <Animated.View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
+            <View style={sh.handleWrap} {...pan.panHandlers}>
+              <View style={sh.handle} />
+            </View>
 
             <View style={sh.titleRow}>
               <Text style={sh.title}>Add account</Text>
@@ -127,7 +138,7 @@ function AddAccountSheet({
             >
               <Text style={[sh.ctaText, !canAdd && sh.ctaTextOff]}>Add account</Text>
             </Pressable>
-          </View>
+          </Animated.View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -144,15 +155,49 @@ function AccountDetailSheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const deleteAccount = useAccountStore((s) => s.deleteAccount);
-  const transactions  = useTransactionStore((s) => s.transactions);
-  const [addOpen, setAddOpen] = useState(false);
-  const [note,    setNote]    = useState('');
-  const [amount,  setAmount]  = useState('');
-  const [txType,  setTxType]  = useState<'expense' | 'income'>('expense');
+  const deleteAccount  = useAccountStore((s) => s.deleteAccount);
+  const updateAccount  = useAccountStore((s) => s.updateAccount);
+  const transactions   = useTransactionStore((s) => s.transactions);
+  const [addOpen,   setAddOpen]   = useState(false);
+  const [note,      setNote]      = useState('');
+  const [amount,    setAmount]    = useState('');
+  const [txType,    setTxType]    = useState<'expense' | 'income'>('expense');
+  const [isEditing, setIsEditing] = useState(false);
+  const [editName,  setEditName]  = useState('');
+  const [editColor, setEditColor] = useState('');
+  const [editBal,   setEditBal]   = useState('');
 
   const resetForm = () => { setNote(''); setAmount(''); setAddOpen(false); setTxType('expense'); };
-  const handleClose = () => { resetForm(); onClose(); };
+  const handleClose = () => { resetForm(); setIsEditing(false); onClose(); };
+
+  const translateY = useRef(new Animated.Value(0)).current;
+  const pan = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderMove: (_, gs) => { if (gs.dy > 0) translateY.setValue(gs.dy); },
+    onPanResponderRelease: (_, gs) => {
+      if (gs.dy > 100 || gs.vy > 0.4) { handleClose(); }
+      else { Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start(); }
+    },
+  })).current;
+
+  const openEdit = () => {
+    if (!account) return;
+    setEditName(account.name);
+    setEditColor(account.color);
+    setEditBal(String(account.balance));
+    setIsEditing(true);
+  };
+
+  const handleSaveEdit = () => {
+    if (!account) return;
+    updateAccount(account.id, {
+      name:    editName.trim() || account.name,
+      color:   editColor,
+      balance: parseFloat(editBal.replace(/[^0-9.\-]/g, '')) || 0,
+    });
+    setIsEditing(false);
+  };
 
   const accountTxs = useMemo(() => {
     if (!account) return [];
@@ -191,17 +236,16 @@ function AccountDetailSheet({
   return (
     <Modal visible={!!account} transparent animationType="slide" onRequestClose={handleClose}>
       <View style={sh.root}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={{ flex: 1, justifyContent: 'flex-end' }}
-          pointerEvents="box-none"
-        >
-          <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
-            <View style={sh.handle} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={sh.kvWrap}>
+          <Animated.View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
+            <View style={sh.handleWrap} {...pan.panHandlers}>
+              <View style={sh.handle} />
+            </View>
 
             <View style={sh.titleRow}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={[det.accentDot, { backgroundColor: account.color }]} />
+                <View style={[det.accentDot, { backgroundColor: isEditing ? editColor : account.color }]} />
                 <Text style={sh.title}>{account.name}</Text>
                 {isCash && (
                   <View style={det.defaultBadge}>
@@ -209,11 +253,125 @@ function AccountDetailSheet({
                   </View>
                 )}
               </View>
-              <Pressable onPress={handleClose} style={sh.closeBtn} hitSlop={14}>
-                <Ionicons name="close" size={14} color={S.textSub} />
-              </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {!isEditing && (
+                  <Pressable onPress={openEdit} style={det.editBtn} hitSlop={10}>
+                    <Ionicons name="pencil-outline" size={13} color={S.textSub} />
+                  </Pressable>
+                )}
+                <Pressable onPress={handleClose} style={sh.closeBtn} hitSlop={14}>
+                  <Ionicons name="close" size={14} color={S.textSub} />
+                </Pressable>
+              </View>
             </View>
 
+            {/* ── Edit mode ── */}
+            {isEditing ? (
+              <View style={{ gap: 12 }}>
+                <View style={sh.field}>
+                  <Text style={sh.label}>Account name</Text>
+                  <TextInput
+                    style={sh.input}
+                    value={editName}
+                    onChangeText={setEditName}
+                    autoFocus
+                    placeholder="Account name"
+                    placeholderTextColor={S.textMuted}
+                  />
+                </View>
+                <View style={sh.field}>
+                  <Text style={sh.label}>Balance (₱)</Text>
+                  <View style={sh.amountRow}>
+                    <Text style={sh.amountPrefix}>₱</Text>
+                    <TextInput
+                      style={[sh.input, { flex: 1, marginBottom: 0, borderWidth: 0, backgroundColor: 'transparent' }]}
+                      value={editBal}
+                      onChangeText={setEditBal}
+                      keyboardType="numeric"
+                      placeholder="0"
+                      placeholderTextColor={S.textMuted}
+                    />
+                  </View>
+                </View>
+                <View style={sh.field}>
+                  <Text style={sh.label}>Color</Text>
+                  <View style={sh.colorRow}>
+                    {COLORS.map((c) => (
+                      <Pressable
+                        key={c}
+                        onPress={() => setEditColor(c)}
+                        style={[sh.colorDot, { backgroundColor: c }, editColor === c && sh.colorDotOn]}
+                      >
+                        {editColor === c && <Ionicons name="checkmark" size={13} color="#FFFFFF" />}
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Pressable style={[sh.cta, { flex: 1, backgroundColor: S.border }]} onPress={() => setIsEditing(false)}>
+                    <Text style={[sh.ctaText, { color: S.textSub }]}>Cancel</Text>
+                  </Pressable>
+                  <Pressable style={[sh.cta, { flex: 2 }]} onPress={handleSaveEdit}>
+                    <Text style={sh.ctaText}>Save</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : addOpen ? (
+              /* ── Compact quick-log form — keyboard-safe ── */
+              <View style={det.addForm}>
+                <View style={det.typeRow}>
+                  {(['expense', 'income'] as const).map((t) => {
+                    const active = txType === t;
+                    const color  = t === 'expense' ? S.red : S.green;
+                    return (
+                      <Pressable
+                        key={t}
+                        onPress={() => setTxType(t)}
+                        style={[det.typeSeg, active && { backgroundColor: color }]}
+                      >
+                        <Text style={[det.typeSegText, active && det.typeSegTextActive]}>
+                          {t === 'expense' ? '− Expense' : '+ Income'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <TextInput
+                  style={sh.input}
+                  placeholder="Description"
+                  placeholderTextColor={S.textMuted}
+                  value={note}
+                  onChangeText={setNote}
+                  autoFocus
+                  returnKeyType="next"
+                />
+                <View style={det.addFormRow}>
+                  <View style={det.amountWrap}>
+                    <Text style={det.amountSign}>₱</Text>
+                    <TextInput
+                      style={[sh.input, det.amountInput]}
+                      placeholder="0"
+                      placeholderTextColor={S.textMuted}
+                      value={amount}
+                      onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
+                      keyboardType="decimal-pad"
+                      returnKeyType="done"
+                    />
+                  </View>
+                  <Pressable
+                    style={[det.logBtn, !canLog && det.logBtnOff]}
+                    onPress={handleLog}
+                    disabled={!canLog}
+                  >
+                    <Text style={[det.logBtnText, !canLog && det.logBtnTextOff]}>Log</Text>
+                  </Pressable>
+                  <Pressable onPress={resetForm} hitSlop={8} style={det.cancelBtn}>
+                    <Ionicons name="close" size={14} color={S.textSub} />
+                  </Pressable>
+                </View>
+              </View>
+            ) : (
+              <>
             {/* Balance hero */}
             <View style={[det.balanceCard, { backgroundColor: isNegative ? S.redSoft : account.color + '18', borderColor: isNegative ? S.red + '44' : account.color + '33' }]}>
               <Text style={[det.balanceLabel, { color: isNegative ? S.red : S.textSub }]}>Balance</Text>
@@ -230,73 +388,16 @@ function AccountDetailSheet({
               </View>
             </View>
 
-            {/* Quick log */}
-            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="always">
-              {!addOpen ? (
-                <Pressable
-                  style={({ pressed }) => [det.addBtn, pressed && { opacity: 0.75 }]}
-                  onPress={() => setAddOpen(true)}
-                >
-                  <Ionicons name="add-circle-outline" size={18} color={S.orange} />
-                  <Text style={det.addBtnText}>Quick log</Text>
-                </Pressable>
-              ) : (
-                <View style={det.addForm}>
-                  {/* Type toggle */}
-                  <View style={det.typeRow}>
-                    {(['expense', 'income'] as const).map((t) => {
-                      const active = txType === t;
-                      const color  = t === 'expense' ? S.red : S.green;
-                      return (
-                        <Pressable
-                          key={t}
-                          onPress={() => setTxType(t)}
-                          style={[det.typeSeg, active && { backgroundColor: color }]}
-                        >
-                          <Text style={[det.typeSegText, active && det.typeSegTextActive]}>
-                            {t === 'expense' ? '− Expense' : '+ Income'}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                  <TextInput
-                    style={sh.input}
-                    placeholder="Description"
-                    placeholderTextColor={S.textMuted}
-                    value={note}
-                    onChangeText={setNote}
-                    autoFocus
-                    returnKeyType="next"
-                  />
-                  <View style={det.addFormRow}>
-                    <View style={det.amountWrap}>
-                      <Text style={det.amountSign}>₱</Text>
-                      <TextInput
-                        style={[sh.input, det.amountInput]}
-                        placeholder="0"
-                        placeholderTextColor={S.textMuted}
-                        value={amount}
-                        onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
-                        keyboardType="decimal-pad"
-                        returnKeyType="done"
-                      />
-                    </View>
-                    <Pressable
-                      style={[det.logBtn, !canLog && det.logBtnOff]}
-                      onPress={handleLog}
-                      disabled={!canLog}
-                    >
-                      <Text style={[det.logBtnText, !canLog && det.logBtnTextOff]}>Log</Text>
-                    </Pressable>
-                    <Pressable onPress={resetForm} hitSlop={8} style={det.cancelBtn}>
-                      <Ionicons name="close" size={14} color={S.textSub} />
-                    </Pressable>
-                  </View>
-                </View>
-              )}
+            {/* Transaction list */}
+            <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="always">
+              <Pressable
+                style={({ pressed }) => [det.addBtn, pressed && { opacity: 0.75 }]}
+                onPress={() => setAddOpen(true)}
+              >
+                <Ionicons name="add-circle-outline" size={18} color={S.orange} />
+                <Text style={det.addBtnText}>Quick log</Text>
+              </Pressable>
 
-              {/* Transaction list */}
               {accountTxs.length > 0 ? (
                 <View style={[det.txList, { marginTop: 12 }]}>
                   {accountTxs.map((tx, idx) => {
@@ -325,7 +426,7 @@ function AccountDetailSheet({
                 </View>
               )}
 
-              {/* Delete — not allowed for Cash */}
+              {/* Delete */}
               {!isCash && (
                 <Pressable
                   style={({ pressed }) => [det.deleteBtn, { marginTop: 12 }, pressed && { opacity: 0.7 }]}
@@ -336,7 +437,9 @@ function AccountDetailSheet({
                 </Pressable>
               )}
             </ScrollView>
-          </View>
+              </>
+            )}
+          </Animated.View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -372,7 +475,7 @@ export default function AccountsScreen() {
         {/* Hero */}
         <View style={styles.heroCard}>
           <Text style={styles.heroEyebrow}>Total balance</Text>
-          <Text style={[styles.heroAmount, total < 0 && { color: S.red }]}>
+          <Text style={styles.heroAmount}>
             {total < 0 ? '−' : ''}₱{Math.abs(total).toLocaleString('en-PH')}
           </Text>
           <Text style={styles.heroSub}>{accounts.length} account{accounts.length !== 1 ? 's' : ''}</Text>
@@ -437,7 +540,8 @@ export default function AccountsScreen() {
 
 const sh = StyleSheet.create({
   root:  { flex: 1, justifyContent: 'flex-end' },
-  kvWrap: { justifyContent: 'flex-end' },
+  kvWrap: { width: '100%' },
+  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   sheet: {
     backgroundColor: S.bgSurface,
     borderTopLeftRadius: 32,
@@ -498,6 +602,11 @@ const sh = StyleSheet.create({
 
 const det = StyleSheet.create({
   accentDot: { width: 10, height: 10, borderRadius: 5 },
+  editBtn: {
+    width: 30, height: 30, borderRadius: 15,
+    backgroundColor: S.bgPage, borderWidth: 1, borderColor: S.border,
+    alignItems: 'center', justifyContent: 'center',
+  },
   defaultBadge: {
     backgroundColor: S.orange + '22', borderRadius: 999,
     paddingHorizontal: 8, paddingVertical: 2,

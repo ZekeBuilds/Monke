@@ -11,7 +11,9 @@ import {
   Platform,
   SectionList,
   Alert,
+  Animated,
 } from 'react-native';
+import { useSwipeDismiss } from '@/hooks/use-swipe-dismiss';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -120,6 +122,7 @@ function EditSheet({
   const [category,  setCategory]  = useState(tx?.category ?? CATEGORIES[0].label);
   const [note,      setNote]      = useState(tx?.note ?? '');
   const [accountId, setAccountId] = useState(tx?.accountId ?? '');
+  const { translateY, panHandlers } = useSwipeDismiss(onClose);
 
   // Reset when tx changes
   React.useEffect(() => {
@@ -164,13 +167,12 @@ function EditSheet({
   return (
     <Modal visible={!!tx} transparent animationType="slide" onRequestClose={onClose}>
       <View style={es.root}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={es.kvWrap}
-          pointerEvents="box-none"
-        >
-          <View style={[es.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
-            <View style={es.handle} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={es.kvWrap}>
+          <Animated.View style={[es.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
+            <View style={es.handleWrap} {...panHandlers}>
+              <View style={es.handle} />
+            </View>
 
             <View style={es.titleRow}>
               <Text style={es.title}>Edit transaction</Text>
@@ -294,7 +296,7 @@ function EditSheet({
                 <Text style={[es.saveBtnText, !canSave && es.saveBtnTextOff]}>Save changes</Text>
               </Pressable>
             </View>
-          </View>
+          </Animated.View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -451,9 +453,8 @@ const es = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
   },
-  kvWrap: {
-    justifyContent: 'flex-end',
-  },
+  kvWrap: { width: '100%' },
+  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   sheet: {
     backgroundColor: S.bgSurface,
     borderTopLeftRadius: 32,

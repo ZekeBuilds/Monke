@@ -162,11 +162,37 @@ export function parseWithTier1(
 }
 
 // ─── Multi-entry splitter ─────────────────────────────────────────────────────
-// Splits "jollibee 150, grab 90" into ["jollibee 150", "grab 90"]
+// Splits "jollibee 150, grab 90" → ["jollibee 150", "grab 90"]
+// Also handles space-separated: "jollibee 99 mcdo 150" → ["jollibee 99", "mcdo 150"]
+
+function splitByAmounts(text: string): string[] {
+  // Find all amount positions in the text
+  const AMOUNT_PAT = /₱?[\d,]+(?:\.\d{1,2})?k?/gi;
+  const matches = [...text.matchAll(AMOUNT_PAT)];
+  if (matches.length <= 1) return [text.trim()].filter(Boolean);
+
+  const segments: string[] = [];
+  let pos = 0;
+  for (const m of matches) {
+    const end = m.index! + m[0].length;
+    const segment = text.slice(pos, end).trim();
+    if (segment) segments.push(segment);
+    // advance past this amount and any whitespace
+    pos = end;
+    while (pos < text.length && text[pos] === ' ') pos++;
+  }
+  // any trailing text (rare) appended to last segment
+  const tail = text.slice(pos).trim();
+  if (tail && segments.length > 0) segments[segments.length - 1] += ' ' + tail;
+
+  return segments.filter(Boolean);
+}
 
 export function splitEntries(rawInput: string): string[] {
-  return rawInput
-    .split(/[,\n;]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const chunks = rawInput.split(/[,\n;]+/).map((s) => s.trim()).filter(Boolean);
+  const result: string[] = [];
+  for (const chunk of chunks) {
+    result.push(...splitByAmounts(chunk));
+  }
+  return result;
 }
