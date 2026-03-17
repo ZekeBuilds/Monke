@@ -18,10 +18,17 @@ export default function RootLayout() {
   const segments = useSegments();
   const router = useRouter();
 
+  // mounted ensures the <Stack> navigator is rendered before we navigate
+  const [mounted, setMounted] = useState(false);
+
   // AsyncStorage hydration is async — default is false until storage is read.
   // Read hasHydrated() synchronously first so we don't flash /onboarding on
   // users who already completed it.
   const [hydrated, setHydrated] = useState(useUserStore.persist.hasHydrated());
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (hydrated) {
@@ -37,12 +44,12 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return; // don't navigate until we've read storage
+    if (!hydrated || !mounted) return; // wait for storage + navigator to mount
     const inOnboarding = segments[0] === 'onboarding';
     if (!hasCompletedOnboarding && !inOnboarding) {
       router.replace('/onboarding');
     }
-  }, [hydrated, hasCompletedOnboarding, segments]);
+  }, [hydrated, mounted, hasCompletedOnboarding, segments]);
 
   return (
     <>

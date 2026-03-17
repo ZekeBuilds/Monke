@@ -44,20 +44,7 @@ const CATEGORIES = [
   { label: 'Other',          color: S.dotGray   },
 ];
 
-const INITIAL_TXS: Transaction[] = [
-  { id: '1',  merchant: 'Starbucks',       category: 'Coffee',        amount: 185,  color: S.dotAmber,  date: 'Mar 16',  dateGroup: 'Today',     note: '' },
-  { id: '2',  merchant: 'Jollibee',        category: 'Food & Dining', amount: 199,  color: S.dotRed,    date: 'Mar 16',  dateGroup: 'Today',     note: '' },
-  { id: '3',  merchant: 'Grab',            category: 'Transport',     amount: 145,  color: S.dotBlue,   date: 'Mar 16',  dateGroup: 'Today',     note: '' },
-  { id: '4',  merchant: 'SM Supermarket',  category: 'Groceries',     amount: 1240, color: S.dotGreen,  date: 'Mar 15',  dateGroup: 'Yesterday', note: '' },
-  { id: '5',  merchant: 'Netflix',         category: 'Subscriptions', amount: 549,  color: S.dotPurple, date: 'Mar 15',  dateGroup: 'Yesterday', note: '' },
-  { id: '6',  merchant: 'McDonald\'s',     category: 'Food & Dining', amount: 175,  color: S.dotRed,    date: 'Mar 15',  dateGroup: 'Yesterday', note: '' },
-  { id: '7',  merchant: 'Mercury Drug',    category: 'Health',        amount: 320,  color: S.dotBlue,   date: 'Mar 14',  dateGroup: 'Mar 14',    note: '' },
-  { id: '8',  merchant: 'Uniqlo',          category: 'Shopping',      amount: 1890, color: S.dotBlack,  date: 'Mar 14',  dateGroup: 'Mar 14',    note: '' },
-  { id: '9',  merchant: 'Angkas',          category: 'Transport',     amount: 89,   color: S.dotBlue,   date: 'Mar 14',  dateGroup: 'Mar 14',    note: '' },
-  { id: '10', merchant: 'Spotify',         category: 'Subscriptions', amount: 169,  color: S.dotPurple, date: 'Mar 13',  dateGroup: 'Mar 13',    note: '' },
-  { id: '11', merchant: 'Bo\'s Coffee',    category: 'Coffee',        amount: 215,  color: S.dotAmber,  date: 'Mar 13',  dateGroup: 'Mar 13',    note: '' },
-  { id: '12', merchant: 'Robinsons Fresh', category: 'Groceries',     amount: 870,  color: S.dotGreen,  date: 'Mar 12',  dateGroup: 'Mar 12',    note: '' },
-];
+const INITIAL_TXS: Transaction[] = [];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -139,7 +126,8 @@ function EditSheet({
       <View style={es.root}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={[es.kvWrap, { pointerEvents: 'box-none' }]}
+          style={es.kvWrap}
+          pointerEvents="box-none"
         >
           <View style={[es.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
             <View style={es.handle} />

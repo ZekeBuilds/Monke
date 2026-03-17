@@ -34,6 +34,7 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S } from '@/constants/theme';
+import { usePro } from '@/hooks/use-pro';
 import { parseEntry } from '@/lib/ai/parse-entry';
 import { saveTransaction } from '@/lib/storage/transactions';
 import { scheduleAllNotifications } from '@/lib/notifications/triggers';
@@ -268,6 +269,7 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
 
 export default function ModalScreen() {
   const insets = useSafeAreaInsets();
+  const { isPro } = usePro();
   const [visible,         setVisible]         = useState(true);
   const [mode,            setMode]            = useState<InputMode>('text');
   const [text,            setText]            = useState('');
@@ -371,7 +373,8 @@ export default function ModalScreen() {
           <View style={styles.modalRoot}>
             <KeyboardAvoidingView
               behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-              style={[styles.kvWrap, { pointerEvents: 'box-none' }]}
+              style={styles.kvWrap}
+          pointerEvents="box-none"
             >
               <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24) }]}>
                 <View style={styles.handle} />
@@ -410,13 +413,20 @@ export default function ModalScreen() {
                     const icon = m === 'text' ? 'pencil-outline' : m === 'voice' ? 'mic-outline' : 'camera-outline';
                     const label = m === 'text' ? 'Type' : m === 'voice' ? 'Voice' : 'Scan';
                     const active = mode === m;
+                    const locked = m !== 'text' && !isPro;
                     return (
                       <Pressable
                         key={m}
                         style={[styles.modeTab, active && styles.modeTabActive]}
-                        onPress={() => setMode(m)}
+                        onPress={() => {
+                          if (locked) {
+                            router.push('/settings');
+                            return;
+                          }
+                          setMode(m);
+                        }}
                       >
-                        <Ionicons name={icon} size={15} color={active ? S.orange : S.textMuted} />
+                        <Ionicons name={locked ? 'lock-closed-outline' : icon} size={15} color={active ? S.orange : S.textMuted} />
                         <Text style={[styles.modeTabText, active && styles.modeTabTextActive]}>{label}</Text>
                       </Pressable>
                     );

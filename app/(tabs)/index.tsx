@@ -18,7 +18,6 @@ import { useSafeToSpend } from '@/hooks/use-safe-to-spend';
 import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useTransactionStore } from '@/stores/transaction-store';
-import { useSubscriptionStore } from '@/stores/subscription-store';
 import type { BudgetPeriod, Transaction } from '@/types';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -75,7 +74,8 @@ function BudgetEditModal({
       <View style={bm.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={[bm.kvWrap, { pointerEvents: 'box-none' }]}
+          style={bm.kvWrap}
+          pointerEvents="box-none"
         >
           <View style={bm.sheet}>
             <View style={bm.handle} />
@@ -133,7 +133,7 @@ function BudgetEditModal({
 
 function HeroCard({ onEditBudget }: { onEditBudget: () => void }) {
   const { safeToSpend, spent, limit, period, daysLeft, percentUsed, isWarning, isDanger } = useSafeToSpend();
-  const amountColor = isDanger ? '#F87171' : isWarning ? '#FCD34D' : '#FFFFFF';
+  const amountColor = '#FFFFFF';
   const pct = Math.min(percentUsed, 1);
 
   return (
@@ -170,43 +170,6 @@ function HeroCard({ onEditBudget }: { onEditBudget: () => void }) {
   );
 }
 
-function SubsCard() {
-  const monthly = useSubscriptionStore((s) => s.getMonthlyTotal());
-  const yearly  = useSubscriptionStore((s) => s.getYearlyTotal());
-  const count   = useSubscriptionStore((s) => s.getActive().length);
-
-  return (
-    <Pressable
-      style={({ pressed }) => [styles.card, pressed && { opacity: 0.85 }]}
-      onPress={() => router.push('/(tabs)/subscriptions')}
-    >
-      <View style={{ flex: 1 }}>
-        <Text style={styles.cardTitle}>Subscriptions</Text>
-        <Text style={styles.cardSub}>
-          {count} active · {fmt(Math.round(yearly))}/yr
-        </Text>
-      </View>
-      <View style={styles.cardRight}>
-        <Text style={styles.cardAmount}>{fmt(Math.round(monthly))}</Text>
-        <Text style={styles.cardAmountSub}>per month</Text>
-      </View>
-      <Ionicons name="chevron-forward" size={15} color={S.textMuted} style={{ marginLeft: 6 }} />
-    </Pressable>
-  );
-}
-
-function InsightCard() {
-  return (
-    <View style={styles.insightCard}>
-      <View style={styles.insightHeader}>
-        <Ionicons name="sparkles" size={13} color={S.orange} />
-        <Text style={styles.insightAiLabel}>AI Insight</Text>
-      </View>
-      <Text style={styles.insightTitle}>You spend 3× more on weekends.</Text>
-      <Text style={styles.insightBody}>Consider setting a weekend budget cap.</Text>
-    </View>
-  );
-}
 
 function TransactionRow({ item, isLast }: { item: Transaction; isLast: boolean }) {
   const sign     = item.type === 'income' ? '+' : '−';
@@ -243,7 +206,8 @@ export default function HomeScreen() {
   const globalPeriod  = useBudgetStore((s) => s.globalPeriod);
   const setGlobalLimit  = useBudgetStore((s) => s.setGlobalLimit);
   const setGlobalPeriod = useBudgetStore((s) => s.setGlobalPeriod);
-  const recent        = useTransactionStore((s) => s.getRecent(3));
+  const transactions  = useTransactionStore((s) => s.transactions);
+  const recent        = transactions.slice(0, 3);
 
   const now         = new Date();
   const monthLabel  = `${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`;
@@ -273,8 +237,6 @@ export default function HomeScreen() {
         </View>
 
         <HeroCard onEditBudget={() => setEditBudgetVisible(true)} />
-        <SubsCard />
-        <InsightCard />
 
         <BudgetEditModal
           visible={editBudgetVisible}

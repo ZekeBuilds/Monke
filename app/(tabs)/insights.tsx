@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -14,33 +14,96 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { S } from '@/constants/theme';
+import { CATEGORIES, getCategoryColor } from '@/constants/categories';
+import { useTransactionStore } from '@/stores/transaction-store';
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 const PERIODS = ['Week', 'Month', 'Year'] as const;
 type Period = (typeof PERIODS)[number];
 
-const WEEKLY = {
-  total: 4248,
-  transactions: 7,
-  avgDay: 607,
-  topCategory: 'Food',
-  vsLast: +12,
-};
+interface InsightsData {
+  total: number;
+  transactions: number;
+  avgDay: number;
+  topCategory: string;
+  vsLast: number;
+  breakdown: { category: string; amount: number; pct: number; color: string }[];
+}
 
-const PERSONALITY = {
-  type: 'The Comfort Spender',
-  description: 'You spend more on food and coffee when stressed. Biggest weeks follow late Sundays.',
-};
+// ─── Date range helpers ───────────────────────────────────────────────────────
 
-const BREAKDOWN = [
-  { category: 'Food & Dining', pct: 9,  amount: 199,  color: S.dotRed    },
-  { category: 'Coffee',        pct: 8,  amount: 185,  color: S.dotAmber  },
-  { category: 'Transport',     pct: 6,  amount: 145,  color: S.dotBlue   },
-  { category: 'Groceries',     pct: 29, amount: 1240, color: S.dotGreen  },
-  { category: 'Subscriptions', pct: 13, amount: 549,  color: S.dotPurple },
-  { category: 'Other',         pct: 35, amount: 1930, color: S.dotGray   },
-];
+function getPeriodRange(period: Period, offset = 0): { from: number; to: number; days: number } {
+  const now = new Date();
+  if (period === 'Week') {
+    const day = now.getDay();
+    const startOfWeek = new Date(now);
+    startOfWeek.setDate(now.getDate() - day - offset * 7);
+    startOfWeek.setHours(0, 0, 0, 0);
+    const endOfWeek = new Date(startOfWeek);
+    endOfWeek.setDate(startOfWeek.getDate() + 6);
+    endOfWeek.setHours(23, 59, 59, 999);
+    return { from: startOfWeek.getTime(), to: endOfWeek.getTime(), days: 7 };
+  }
+  if (period === 'Month') {
+    const year  = now.getFullYear();
+    const month = now.getMonth() - offset;
+    const start = new Date(year, month, 1, 0, 0, 0, 0);
+    const end   = new Date(year, month + 1, 0, 23, 59, 59, 999);
+    const days  = end.getDate();
+    return { from: start.getTime(), to: end.getTime(), days };
+  }
+  // Year
+  const year  = now.getFullYear() - offset;
+  const start = new Date(year, 0, 1, 0, 0, 0, 0);
+  const end   = new Date(year, 11, 31, 23, 59, 59, 999);
+  return { from: start.getTime(), to: end.getTime(), days: 365 };
+}
+
+// ─── Data hook ───────────────────────────────────────────────────────────────
+
+function useInsightsData(period: Period): InsightsData {
+  const transactions = useTransactionStore((s) => s.transactions);
+
+  return useMemo(() => {
+    const { from, to, days } = getPeriodRange(period, 0);
+    const { from: prevFrom, to: prevTo } = getPeriodRange(period, 1);
+
+    const current = transactions.filter(
+      (tx) => tx.type === 'expense' && tx.date >= from && tx.date <= to
+    );
+    const previous = transactions.filter(
+      (tx) => tx.type === 'expense' && tx.date >= prevFrom && tx.date <= prevTo
+    );
+
+    const total     = current.reduce((s, tx) => s + tx.amount, 0);
+    const prevTotal = previous.reduce((s, tx) => s + tx.amount, 0);
+    const avgDay    = days > 0 ? Math.round(total / days) : 0;
+
+    const vsLast = prevTotal > 0
+      ? Math.round(((total - prevTotal) / prevTotal) * 100)
+      : 0;
+
+    // Category breakdown
+    const catMap = new Map<string, number>();
+    for (const tx of current) {
+      catMap.set(tx.category, (catMap.get(tx.category) ?? 0) + tx.amount);
+    }
+
+    const breakdown = Array.from(catMap.entries())
+      .map(([category, amount]) => ({
+        category,
+        amount,
+        pct: total > 0 ? Math.round((amount / total) * 100) : 0,
+        color: getCategoryColor(category),
+      }))
+      .sort((a, b) => b.amount - a.amount);
+
+    const topCategory = breakdown[0]?.category ?? '—';
+
+    return { total, transactions: current.length, avgDay, topCategory, vsLast, breakdown };
+  }, [transactions, period]);
+}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -49,9 +112,9 @@ const fmt = (n: number) =>
 
 // ─── Shareable "Wrapped" Card ─────────────────────────────────────────────────
 
-function WrappedCard({ period }: { period: Period }) {
-  const isUp = WEEKLY.vsLast > 0;
-  const topItems = BREAKDOWN.slice(0, 4);
+function WrappedCard({ period, data }: { period: Period; data: InsightsData }) {
+  const isUp = data.vsLast > 0;
+  const topItems = data.breakdown.slice(0, 4);
 
   return (
     <View style={wc.card}>
@@ -66,43 +129,41 @@ function WrappedCard({ period }: { period: Period }) {
       {/* Big number */}
       <View style={wc.heroSection}>
         <Text style={wc.heroLabel}>Total spent</Text>
-        <Text style={wc.heroAmount}>{fmt(WEEKLY.total)}</Text>
-        <Text style={[wc.vsText, isUp ? wc.vsUp : wc.vsDown]}>
-          {isUp ? '↑' : '↓'} {Math.abs(WEEKLY.vsLast)}% vs last {period.toLowerCase()}
-        </Text>
-      </View>
-
-      {/* Personality */}
-      <View style={wc.personalityRow}>
-        <Ionicons name="sparkles" size={12} color="rgba(255,255,255,0.7)" />
-        <Text style={wc.personalityType}>{PERSONALITY.type}</Text>
+        <Text style={wc.heroAmount}>{fmt(data.total)}</Text>
+        {data.vsLast !== 0 && (
+          <Text style={[wc.vsText, isUp ? wc.vsUp : wc.vsDown]}>
+            {isUp ? '↑' : '↓'} {Math.abs(data.vsLast)}% vs last {period.toLowerCase()}
+          </Text>
+        )}
       </View>
 
       {/* Top categories */}
-      <View style={wc.categories}>
-        {topItems.map((item) => (
-          <View key={item.category} style={wc.catRow}>
-            <View style={[wc.catDot, { backgroundColor: item.color }]} />
-            <Text style={wc.catName}>{item.category}</Text>
-            <Text style={wc.catAmount}>{fmt(item.amount)}</Text>
-          </View>
-        ))}
-      </View>
+      {topItems.length > 0 && (
+        <View style={wc.categories}>
+          {topItems.map((item) => (
+            <View key={item.category} style={wc.catRow}>
+              <View style={[wc.catDot, { backgroundColor: item.color }]} />
+              <Text style={wc.catName}>{item.category}</Text>
+              <Text style={wc.catAmount}>{fmt(item.amount)}</Text>
+            </View>
+          ))}
+        </View>
+      )}
 
       {/* Stats */}
       <View style={wc.statsRow}>
         <View style={wc.stat}>
-          <Text style={wc.statValue}>{WEEKLY.transactions}</Text>
+          <Text style={wc.statValue}>{data.transactions}</Text>
           <Text style={wc.statLabel}>transactions</Text>
         </View>
         <View style={wc.statDivider} />
         <View style={wc.stat}>
-          <Text style={wc.statValue}>{fmt(WEEKLY.avgDay)}</Text>
+          <Text style={wc.statValue}>{fmt(data.avgDay)}</Text>
           <Text style={wc.statLabel}>avg / day</Text>
         </View>
         <View style={wc.statDivider} />
         <View style={wc.stat}>
-          <Text style={wc.statValue}>{WEEKLY.topCategory}</Text>
+          <Text style={wc.statValue}>{data.topCategory}</Text>
           <Text style={wc.statLabel}>top category</Text>
         </View>
       </View>
@@ -118,10 +179,12 @@ function WrappedCard({ period }: { period: Period }) {
 function ShareModal({
   visible,
   period,
+  data,
   onClose,
 }: {
   visible: boolean;
   period: Period;
+  data: InsightsData;
   onClose: () => void;
 }) {
   const shotRef = useRef<View>(null);
@@ -162,7 +225,7 @@ function ShareModal({
 
           {/* Card preview */}
           <View ref={shotRef} style={sm.cardWrap} collapsable={false}>
-            <WrappedCard period={period} />
+            <WrappedCard period={period} data={data} />
           </View>
 
           {/* Actions */}
@@ -188,17 +251,21 @@ function ShareModal({
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function HeroCard({ period, onShare }: { period: Period; onShare: () => void }) {
-  const isUp = WEEKLY.vsLast > 0;
+function HeroCard({ period, data, onShare }: { period: Period; data: InsightsData; onShare: () => void }) {
+  const isUp = data.vsLast > 0;
   return (
     <View style={styles.heroCard}>
       <Text style={styles.heroEyebrow}>This {period.toLowerCase()}</Text>
-      <Text style={styles.heroAmount}>{fmt(WEEKLY.total)}</Text>
+      <Text style={styles.heroAmount}>{fmt(data.total)}</Text>
 
       <View style={styles.heroVsRow}>
-        <Text style={[styles.heroVs, isUp ? styles.heroVsUp : styles.heroVsDown]}>
-          {isUp ? '↑' : '↓'} {Math.abs(WEEKLY.vsLast)}% vs last {period.toLowerCase()}
-        </Text>
+        {data.vsLast !== 0 ? (
+          <Text style={[styles.heroVs, isUp ? styles.heroVsUp : styles.heroVsDown]}>
+            {isUp ? '↑' : '↓'} {Math.abs(data.vsLast)}% vs last {period.toLowerCase()}
+          </Text>
+        ) : (
+          <Text style={styles.heroVs} />
+        )}
         <Pressable style={styles.shareBtn} onPress={onShare}>
           <Ionicons name="share-outline" size={13} color="rgba(255,255,255,0.6)" />
           <Text style={styles.shareBtnText}>Share</Text>
@@ -207,30 +274,20 @@ function HeroCard({ period, onShare }: { period: Period; onShare: () => void }) 
 
       <View style={styles.statsRow}>
         <View style={styles.statItem}>
-          <Text style={styles.statValue}>{WEEKLY.transactions}</Text>
+          <Text style={styles.statValue}>{data.transactions}</Text>
           <Text style={styles.statLabel}>Transactions</Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statItem}>
-          <Text style={styles.statValue}>{fmt(WEEKLY.avgDay)}</Text>
+          <Text style={styles.statValue}>{fmt(data.avgDay)}</Text>
           <Text style={styles.statLabel}>Avg / day</Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statItem}>
-          <Text style={styles.statValue}>{WEEKLY.topCategory}</Text>
+          <Text style={styles.statValue}>{data.topCategory}</Text>
           <Text style={styles.statLabel}>Top category</Text>
         </View>
       </View>
-    </View>
-  );
-}
-
-function PersonalityCard() {
-  return (
-    <View style={styles.personalityCard}>
-      <Text style={styles.personalityLabel}>Spending personality</Text>
-      <Text style={styles.personalityType}>{PERSONALITY.type}</Text>
-      <Text style={styles.personalityDesc}>{PERSONALITY.description}</Text>
     </View>
   );
 }
@@ -239,7 +296,7 @@ function BreakdownRow({
   item,
   isLast,
 }: {
-  item: (typeof BREAKDOWN)[number];
+  item: InsightsData['breakdown'][number];
   isLast: boolean;
 }) {
   return (
@@ -269,6 +326,7 @@ function InsightsScreenInner() {
   const insets = useSafeAreaInsets();
   const [period, setPeriod] = useState<Period>('Week');
   const [shareOpen, setShareOpen] = useState(false);
+  const data = useInsightsData(period);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -296,28 +354,37 @@ function InsightsScreenInner() {
         contentContainerStyle={[styles.content, { paddingBottom: 120 }]}
         showsVerticalScrollIndicator={false}
       >
-        <HeroCard period={period} onShare={() => setShareOpen(true)} />
-        <PersonalityCard />
+        <HeroCard period={period} data={data} onShare={() => setShareOpen(true)} />
 
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Breakdown</Text>
-          <Text style={styles.sectionSub}>{BREAKDOWN.length} categories</Text>
-        </View>
-
-        <View style={styles.breakdownList}>
-          {BREAKDOWN.map((item, idx) => (
-            <BreakdownRow
-              key={item.category}
-              item={item}
-              isLast={idx === BREAKDOWN.length - 1}
-            />
-          ))}
-        </View>
+        {data.breakdown.length > 0 ? (
+          <>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Breakdown</Text>
+              <Text style={styles.sectionSub}>{data.breakdown.length} categories</Text>
+            </View>
+            <View style={styles.breakdownList}>
+              {data.breakdown.map((item, idx) => (
+                <BreakdownRow
+                  key={item.category}
+                  item={item}
+                  isLast={idx === data.breakdown.length - 1}
+                />
+              ))}
+            </View>
+          </>
+        ) : (
+          <View style={styles.emptyState}>
+            <Ionicons name="bar-chart-outline" size={36} color={S.textMuted} />
+            <Text style={styles.emptyTitle}>No data yet</Text>
+            <Text style={styles.emptySub}>Log some expenses to see your breakdown.</Text>
+          </View>
+        )}
       </ScrollView>
 
       <ShareModal
         visible={shareOpen}
         period={period}
+        data={data}
         onClose={() => setShareOpen(false)}
       />
     </View>
@@ -655,35 +722,22 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.4)',
   },
 
-  // Personality card
-  personalityCard: {
-    backgroundColor: S.bgSurface,
-    borderRadius: S.radiusLg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: S.border,
-    paddingHorizontal: 18,
-    paddingVertical: 18,
-    gap: 6,
+  // Empty state
+  emptyState: {
+    alignItems: 'center',
+    paddingTop: 60,
+    gap: 10,
   },
-  personalityLabel: {
-    fontSize: 11,
+  emptyTitle: {
+    fontSize: 16,
     fontWeight: '600',
-    color: S.amber,
-    letterSpacing: 0.2,
-  },
-  personalityType: {
-    fontSize: 18,
-    fontWeight: '700',
     color: S.text,
-    letterSpacing: -0.4,
-    lineHeight: 24,
   },
-  personalityDesc: {
+  emptySub: {
     fontSize: 13,
-    color: S.textSub,
+    color: S.textMuted,
     fontWeight: '400',
-    lineHeight: 20,
-    marginTop: 2,
+    textAlign: 'center',
   },
 
   // Breakdown

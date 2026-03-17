@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { S } from '@/constants/theme';
+import { useUserStore } from '@/stores/user-store';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -196,7 +197,8 @@ function EditNameModal({
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
 
-  const [plan,          setPlan]          = useState<Plan>('free');
+  const plan    = useUserStore((s) => s.plan);
+  const setPlan = useUserStore((s) => s.setPlan);
   const [name,          setName]          = useState('Josh');
   const [payday,        setPayday]        = useState(15);
   const [currency,      setCurrency]      = useState('PHP');
@@ -335,6 +337,19 @@ export default function SettingsScreen() {
           <RowItem icon="document-text-outline"     label="Privacy policy"    chevron onPress={() => {}} />
           <RowItem icon="shield-checkmark-outline"  label="Terms of service"  chevron onPress={() => {}} />
           <RowItem icon="information-circle-outline" label="Version"          value="1.0.0" last />
+        </View>
+
+        {/* ── Dev (remove before release) ── */}
+        <SectionLabel label="Dev Tools" />
+        <View style={styles.group}>
+          <RowItem
+            icon="construct-outline"
+            label={`Plan: ${plan.toUpperCase()} — tap to toggle`}
+            value={plan === 'pro' ? '✓ Pro' : 'Free'}
+            chevron
+            last
+            onPress={() => setPlan(plan === 'pro' ? 'free' : 'pro')}
+          />
         </View>
 
         {/* ── Account ── */}

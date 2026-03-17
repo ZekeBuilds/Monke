@@ -41,6 +41,54 @@ function extractAmounts(text: string): number[] {
     .filter((n) => !isNaN(n) && n > 0);
 }
 
+// ─── Category keyword resolver ────────────────────────────────────────────────
+// Maps typed keywords → canonical category names.
+// Allows "food 99" or "transport 50" to skip merchant lookup.
+
+const CATEGORY_KEYWORDS: Record<string, string> = {
+  // Food & Dining
+  food: 'Food & Dining', kain: 'Food & Dining', meal: 'Food & Dining',
+  lunch: 'Food & Dining', dinner: 'Food & Dining', breakfast: 'Food & Dining',
+  merienda: 'Food & Dining', snack: 'Food & Dining', ulam: 'Food & Dining',
+  // Coffee
+  coffee: 'Coffee', kape: 'Coffee',
+  // Transport
+  transport: 'Transport', fare: 'Transport', commute: 'Transport',
+  uber: 'Transport', angkas: 'Transport', jeep: 'Transport',
+  mrt: 'Transport', lrt: 'Transport', bus: 'Transport', taxi: 'Transport',
+  // Groceries
+  groceries: 'Groceries', grocery: 'Groceries', palengke: 'Groceries',
+  // Shopping
+  shopping: 'Shopping', pamimili: 'Shopping',
+  // Bills
+  bills: 'Bills', bill: 'Bills', utilities: 'Bills', kuryente: 'Bills',
+  tubig: 'Bills', meralco: 'Bills', internet: 'Bills', load: 'Bills',
+  // Health
+  health: 'Health', meds: 'Health', medicine: 'Health', gamot: 'Health',
+  medical: 'Health', hospital: 'Health', clinic: 'Health',
+  // Entertainment
+  entertainment: 'Entertainment', movies: 'Entertainment', movie: 'Entertainment',
+  // Subscriptions
+  subscriptions: 'Subscriptions', subscription: 'Subscriptions',
+  // Savings
+  savings: 'Savings', ipon: 'Savings',
+  // Transfer
+  transfer: 'Transfer', padala: 'Transfer', remit: 'Transfer',
+};
+
+function resolveCategoryKeyword(text: string): { category: string; keyword: string } | null {
+  // longest match wins (e.g. "groceries" beats "grocery")
+  let best: { category: string; keyword: string } | null = null;
+  for (const [kw, cat] of Object.entries(CATEGORY_KEYWORDS)) {
+    if (text.includes(kw)) {
+      if (!best || kw.length > best.keyword.length) {
+        best = { category: cat, keyword: kw };
+      }
+    }
+  }
+  return best;
+}
+
 // ─── Merchant resolver ────────────────────────────────────────────────────────
 // Iterates all aliases and picks the longest match (most specific).
 
@@ -81,11 +129,22 @@ export function parseWithTier1(
   // ── 3. Resolve merchant ───────────────────────────────────────────────────
   const merchantEntry = resolveMerchant(normalized);
 
-  // Tier 1 only resolves if we matched a known merchant OR it's an income keyword
-  if (!merchantEntry && !isIncome) return null;
+  // ── 4. Fallback: category keyword (e.g. "food 99", "transport 50") ────────
+  const categoryMatch = !merchantEntry && !isIncome
+    ? resolveCategoryKeyword(normalized)
+    : null;
 
-  const merchant = merchantEntry?.canonical ?? 'Income';
-  const category = isIncome ? 'Income' : merchantEntry!.category;
+  // Tier 1 only resolves if we matched a known merchant, income keyword, or category keyword
+  if (!merchantEntry && !isIncome && !categoryMatch) return null;
+
+  const merchant = merchantEntry?.canonical
+    ?? (isIncome ? 'Income'
+      : categoryMatch
+        ? categoryMatch.keyword.charAt(0).toUpperCase() + categoryMatch.keyword.slice(1)
+        : 'Other');
+  const category = isIncome ? 'Income'
+    : merchantEntry ? merchantEntry.category
+    : categoryMatch!.category;
   const color    = merchantEntry?.color ?? getCategoryColor(category);
 
   return {

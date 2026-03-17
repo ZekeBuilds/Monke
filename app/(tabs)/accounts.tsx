@@ -32,12 +32,7 @@ interface Tx {
 
 // ─── Data ─────────────────────────────────────────────────────────────────────
 
-const INITIAL: Account[] = [
-  { id: '1', name: 'GCash',      balance: 12400, color: S.dotBlue   },
-  { id: '2', name: 'Maya',       balance: 8200,  color: S.dotPurple },
-  { id: '3', name: 'Cash',       balance: 3500,  color: S.dotGreen  },
-  { id: '4', name: 'BPI Credit', balance: 45000, color: S.dotRed    },
-];
+const INITIAL: Account[] = [];
 
 const COLORS = [S.dotBlue, S.dotPurple, S.dotGreen, S.dotRed, S.dotAmber, S.dotGray];
 
@@ -84,7 +79,8 @@ function AddAccountSheet({
       <View style={sh.root}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={[sh.kvWrap, { pointerEvents: 'box-none' }]}
+          style={sh.kvWrap}
+          pointerEvents="box-none"
         >
           <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
             <View style={sh.handle} />
@@ -201,7 +197,8 @@ function AccountDetailSheet({
       <View style={sh.root}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={{ justifyContent: 'flex-end', pointerEvents: 'box-none' }}
+          style={{ justifyContent: 'flex-end' }}
+          pointerEvents="box-none"
         >
         <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
           <View style={sh.handle} />

@@ -75,7 +75,7 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
   };
 
   return (
-    <View style={[styles.wrapper, { paddingBottom: bottomPad, pointerEvents: 'box-none' }]}>
+    <View style={[styles.wrapper, { paddingBottom: bottomPad }]} pointerEvents="box-none">
       <View style={styles.pill}>
         <View style={styles.side}>{left.map((r) => renderTab(r))}</View>
         <View style={styles.fabSlot} />

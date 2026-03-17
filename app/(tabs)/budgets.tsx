@@ -181,7 +181,8 @@ function AddBudgetSheet({
       <View style={sh.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={[sh.kvWrap, { pointerEvents: 'box-none' }]}
+          style={sh.kvWrap}
+          pointerEvents="box-none"
         >
           <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
             <View style={sh.handle} />

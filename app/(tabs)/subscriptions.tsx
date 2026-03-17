@@ -36,14 +36,7 @@ interface Sub {
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 
-const INITIAL_SUBS: Sub[] = [
-  { id: '1', name: 'Netflix', amount: 549, frequency: 'Monthly', dueDate: 'Mar 18', color: S.dotRed, active: true },
-  { id: '2', name: 'Spotify', amount: 159, frequency: 'Monthly', dueDate: 'Mar 22', color: S.dotGreen, active: true },
-  { id: '3', name: 'iCloud', amount: 49, frequency: 'Monthly', dueDate: 'Mar 15', color: S.dotBlue, active: true },
-  { id: '4', name: 'Adobe CC', amount: 749, frequency: 'Monthly', dueDate: 'Mar 28', color: '#888888', active: true },
-  { id: '5', name: 'YouTube', amount: 369, frequency: 'Monthly', dueDate: 'Apr 1', color: S.dotRed, active: true },
-  { id: '6', name: 'Canva Pro', amount: 499, frequency: 'Monthly', dueDate: 'Apr 5', color: S.dotPurple, active: false },
-];
+const INITIAL_SUBS: Sub[] = [];
 
 const COLOR_OPTIONS = [S.dotRed, S.dotBlue, S.dotGreen, S.dotAmber, S.dotPurple, '#888888'];
 const FREQ_OPTIONS: Frequency[] = ['Monthly', 'Weekly', 'Yearly'];
@@ -234,7 +227,8 @@ function AddSubSheet({
       <View style={sh.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={[sh.kvWrap, { pointerEvents: 'box-none' }]}
+          style={sh.kvWrap}
+          pointerEvents="box-none"
         >
           <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
             <View style={sh.handle} />
@@ -356,7 +350,8 @@ function SubDetailSheet({
       <View style={sh.overlay}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={[sh.kvWrap, { pointerEvents: 'box-none' }]}
+          style={sh.kvWrap}
+          pointerEvents="box-none"
         >
           <View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28) }]}>
             <View style={sh.handle} />
@@ -485,8 +480,6 @@ function SubRow({
 }
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
-
-import { ProGate } from '@/components/shared/pro-gate';
 
 function SubscriptionsScreenInner() {
   const insets = useSafeAreaInsets();
@@ -1124,9 +1117,5 @@ const styles = StyleSheet.create({
 });
 
 export default function SubscriptionsScreen() {
-  return (
-    <ProGate feature="Subscriptions">
-      <SubscriptionsScreenInner />
-    </ProGate>
-  );
+  return <SubscriptionsScreenInner />;
 }

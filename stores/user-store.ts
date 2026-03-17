@@ -24,7 +24,7 @@ const DEFAULT_STATE: UserProfile & { hasCompletedOnboarding: boolean } = {
   currency: 'PHP',
   paydayDay: 15,
   paydayType: 'monthly',
-  plan: 'free',
+  plan: 'pro', // TESTER: set to 'free' before release
   notificationsEnabled: true,
   weeklyRecapEnabled: true,
   hasCompletedOnboarding: false,
