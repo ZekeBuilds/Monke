@@ -99,6 +99,19 @@ export async function parseEntry(
     return tier1Results as ParsedEntry[];
   }
 
+  // ── Skip AI if all unresolved parts are pure numbers ─────────────────────
+  // e.g. user types "100" with no merchant/category — just log as pending, no AI needed.
+  const PURE_NUMBER_RE = /^₱?[\d,]+(?:\.\d{1,2})?k?$/i;
+  const unmatchedParts = parts.filter((_, i) => !tier1Results[i]);
+  if (unmatchedParts.every((p) => PURE_NUMBER_RE.test(p.trim()))) {
+    return parts.map((part, i) => {
+      if (tier1Results[i]) return tier1Results[i]!;
+      const accountMatch = resolveAccountFromText(part, accounts);
+      const resolvedId   = accountMatch?.accountId ?? defaultAccountId;
+      return buildPendingEntry(part, resolvedId);
+    });
+  }
+
   // ── Pass 2: At least one part missed Tier 1 — send full input to AI ──────
   // Account detection on the full raw input (best-effort for the default)
   const fullAccountMatch  = resolveAccountFromText(input, accounts);

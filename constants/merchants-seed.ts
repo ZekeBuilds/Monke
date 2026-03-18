@@ -12,14 +12,14 @@ export const MERCHANTS_SEED: MerchantEntry[] = [
     canonical: "Jollibee",
     category: "Food & Dining",
     color: S.dotRed,
-    aliases: ["jollibee", "jolibee", "jolibee", "jb", "jollibee ph"],
+    aliases: ["jollibee", "jolibee", "jb", "jollibee ph", "jabee", "jollibs", "jollabs", "j-bee"],
   },
 
   {
     canonical: "McDonald's",
     category: "Food & Dining",
     color: S.dotRed,
-    aliases: ["mcdo", "mcdonalds", "mcdonald's", "mcdonald", "mac", "mcd"],
+    aliases: ["mcdo", "mcdonalds", "mcdonald's", "mcdonald", "mac", "mcd", "macs"],
   },
 
   {
@@ -33,14 +33,14 @@ export const MERCHANTS_SEED: MerchantEntry[] = [
     canonical: "Chowking",
     category: "Food & Dining",
     color: S.dotRed,
-    aliases: ["chowking", "chow king", "chow"],
+    aliases: ["chowking", "chow king", "chow", "chowki", "ck"],
   },
 
   {
     canonical: "Mang Inasal",
     category: "Food & Dining",
     color: S.dotRed,
-    aliases: ["mang inasal", "mang", "inasal", "manginasal"],
+    aliases: ["mang inasal", "mang", "inasal", "manginasal", "mi", "inasalan"],
   },
 
   {
@@ -54,7 +54,7 @@ export const MERCHANTS_SEED: MerchantEntry[] = [
     canonical: "Burger King",
     category: "Food & Dining",
     color: S.dotRed,
-    aliases: ["burger king", "burgerking", "bk"],
+    aliases: ["burger king", "burgerking", "bk", "burger"],
   },
 
   {
@@ -203,7 +203,7 @@ export const MERCHANTS_SEED: MerchantEntry[] = [
     canonical: "Starbucks",
     category: "Coffee",
     color: S.dotAmber,
-    aliases: ["starbucks", "sbux", "starbuck", "starbs"],
+    aliases: ["starbucks", "sbux", "starbuck", "starbs", "starbux", "strbcks"],
   },
 
   {
@@ -677,14 +677,14 @@ export const MERCHANTS_SEED: MerchantEntry[] = [
     canonical: "Netflix",
     category: "Subscriptions",
     color: S.dotRed,
-    aliases: ["netflix", "netflix ph"],
+    aliases: ["netflix", "netflix ph", "flix"],
   },
 
   {
     canonical: "Spotify",
     category: "Subscriptions",
     color: S.dotGreen,
-    aliases: ["spotify", "spotify ph", "spotify premium"],
+    aliases: ["spotify", "spotify ph", "spotify premium", "spot"],
   },
 
   {

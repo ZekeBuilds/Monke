@@ -54,6 +54,72 @@ function subMonthly(sub: Subscription): number {
   return sub.amount;
 }
 
+// ─── Groq chat call ───────────────────────────────────────────────────────────
+// Sends the user's question + financial context to Groq. max_tokens=150 keeps
+// responses short. Falls back to local processQuery if key is missing or fails.
+
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_MODEL = 'llama-3.1-8b-instant';
+
+async function callGroqChat(
+  userMessage: string,
+  ctx: { transactions: Transaction[]; subscriptions: Subscription[]; accounts: Account[] },
+): Promise<string> {
+  const API_KEY = process.env.EXPO_PUBLIC_GROQ_API_KEY ?? '';
+  if (!API_KEY) throw new Error('no key');
+
+  const expenses = ctx.transactions.filter((tx) => tx.type === 'expense');
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
+  const monthEnd   = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999).getTime();
+  const monthExp   = expenses.filter((tx) => tx.date >= monthStart && tx.date <= monthEnd);
+  const total      = monthExp.reduce((s, tx) => s + tx.amount, 0);
+
+  const catMap = new Map<string, number>();
+  for (const tx of monthExp) catMap.set(tx.category, (catMap.get(tx.category) ?? 0) + tx.amount);
+  const breakdown = Array.from(catMap.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([c, a]) => `${c} ₱${Math.round(a).toLocaleString('en-PH')}`)
+    .join(', ');
+
+  const totalBal = ctx.accounts.reduce((s, a) => s + a.balance, 0);
+  const activeSubs = ctx.subscriptions.filter((s) => s.status === 'active');
+  const subMonthTotal = activeSubs.reduce((sum, s) => {
+    if (s.frequency === 'Weekly') return sum + s.amount * 4.33;
+    if (s.frequency === 'Yearly') return sum + s.amount / 12;
+    return sum + s.amount;
+  }, 0);
+
+  const contextLine = [
+    `This month: ₱${Math.round(total).toLocaleString('en-PH')} spent (${monthExp.length} transactions).`,
+    breakdown ? `Categories: ${breakdown}.` : '',
+    `Account balance: ₱${Math.round(totalBal).toLocaleString('en-PH')}.`,
+    activeSubs.length > 0 ? `${activeSubs.length} active subs ≈ ₱${Math.round(subMonthTotal).toLocaleString('en-PH')}/mo.` : '',
+  ].filter(Boolean).join(' ');
+
+  const systemPrompt = `You are Monke AI, a short and direct Filipino personal finance assistant. Reply in max 2-3 short sentences. No bullet lists. Use Philippine Peso (₱). User's data: ${contextLine}`;
+
+  const res = await fetch(GROQ_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${API_KEY}` },
+    body: JSON.stringify({
+      model: GROQ_MODEL,
+      max_tokens: 150,
+      temperature: 0.7,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user',   content: userMessage },
+      ],
+    }),
+  });
+
+  if (!res.ok) throw new Error(`groq ${res.status}`);
+  const json = await res.json();
+  const text = json?.choices?.[0]?.message?.content?.trim() ?? '';
+  if (!text) throw new Error('empty response');
+  return text;
+}
+
 // ─── Category keywords ────────────────────────────────────────────────────────
 
 const CAT_KEYWORDS: Record<string, string[]> = {
@@ -217,7 +283,7 @@ export default function AIChatScreen() {
 
   const hasMessages = messages.length > 0;
 
-  const send = useCallback((text: string) => {
+  const send = useCallback(async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     setInput('');
@@ -225,15 +291,19 @@ export default function AIChatScreen() {
     const userMsg: Message = { id: Date.now().toString(), role: 'user', text: trimmed };
     setMessages((prev) => [...prev, userMsg]);
     setTyping(true);
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
 
-    setTimeout(() => {
+    try {
+      const response = await callGroqChat(trimmed, ctx);
+      setMessages((prev) => [...prev, { id: (Date.now() + 1).toString(), role: 'ai', text: response }]);
+    } catch {
+      // Fallback to local query engine if AI is unavailable
       const response = processQuery(trimmed, ctx);
       setMessages((prev) => [...prev, { id: (Date.now() + 1).toString(), role: 'ai', text: response }]);
+    } finally {
       setTyping(false);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
-    }, 700);
-
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
+    }
   }, [ctx]);
 
   return (

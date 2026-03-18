@@ -94,10 +94,12 @@ const CATEGORY_KEYWORDS: Record<string, string> = {
 };
 
 function resolveCategoryKeyword(text: string): { category: string; keyword: string } | null {
-  // longest match wins (e.g. "groceries" beats "grocery")
+  // longest whole-word match wins (e.g. "groceries" beats "grocery")
   let best: { category: string; keyword: string } | null = null;
   for (const [kw, cat] of Object.entries(CATEGORY_KEYWORDS)) {
-    if (text.includes(kw)) {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`\\b${escaped}\\b`, 'i');
+    if (re.test(text)) {
       if (!best || kw.length > best.keyword.length) {
         best = { category: cat, keyword: kw };
       }
@@ -107,13 +109,16 @@ function resolveCategoryKeyword(text: string): { category: string; keyword: stri
 }
 
 // ─── Merchant resolver ────────────────────────────────────────────────────────
-// Iterates all aliases and picks the longest match (most specific).
+// Iterates all aliases and picks the longest whole-word match (most specific).
+// Uses word boundaries so "bee" won't match "bumblebee", "bus" won't match "business", etc.
 
 function resolveMerchant(text: string) {
   let best: { alias: string; entry: (typeof MERCHANT_LOOKUP)[string] } | null = null;
 
   for (const alias of Object.keys(MERCHANT_LOOKUP)) {
-    if (text.includes(alias)) {
+    const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`\\b${escaped}\\b`, 'i');
+    if (re.test(text)) {
       if (!best || alias.length > best.alias.length) {
         best = { alias, entry: MERCHANT_LOOKUP[alias] };
       }
