@@ -35,6 +35,23 @@ function parseAmount(raw: string): number {
   return parseFloat(clean);
 }
 
+// ─── Multiplier collapse ──────────────────────────────────────────────────────
+// "2x 150"  → "300"   |  "150 x2" → "300"
+// Resolves quantity × unit-price into a single amount before further parsing.
+
+const MULT_BEFORE_RE = /(\d+)\s*[xX]\s*([\d,]+(?:\.\d{1,2})?k?)/gi;
+const MULT_AFTER_RE  = /([\d,]+(?:\.\d{1,2})?k?)\s*[xX]\s*(\d+)/gi;
+
+function collapseMultipliers(text: string): string {
+  let result = text.replace(MULT_BEFORE_RE, (_, mult, amount) =>
+    String(Math.round(parseInt(mult, 10) * parseAmount(amount))),
+  );
+  result = result.replace(MULT_AFTER_RE, (_, amount, mult) =>
+    String(Math.round(parseAmount(amount) * parseInt(mult, 10))),
+  );
+  return result;
+}
+
 function extractAmounts(text: string): number[] {
   return [...text.matchAll(AMOUNT_RE)]
     .map((m) => parseAmount(m[1]))
@@ -112,7 +129,7 @@ export function parseWithTier1(
   rawInput: string,
   defaultAccountId?: string,
 ): ParsedEntry | null {
-  const normalized = rawInput.toLowerCase().trim();
+  const normalized = collapseMultipliers(rawInput.toLowerCase().trim());
   if (!normalized) return null;
 
   // ── 1. Detect income ──────────────────────────────────────────────────────
@@ -162,26 +179,40 @@ export function parseWithTier1(
 }
 
 // ─── Multi-entry splitter ─────────────────────────────────────────────────────
-// Splits "jollibee 150, grab 90" → ["jollibee 150", "grab 90"]
-// Also handles space-separated: "jollibee 99 mcdo 150" → ["jollibee 99", "mcdo 150"]
+// Splits "jollibee 150, grab 90"    → ["jollibee 150", "grab 90"]
+// Splits "jollibee 300 mcdo 500"    → ["jollibee 300", "mcdo 500"]  (merchant-first)
+// Splits "300 jollibee 500 mcdo"    → ["300 jollibee", "500 mcdo"]  (amount-first)
 
 function splitByAmounts(text: string): string[] {
-  // Find all amount positions in the text
   const AMOUNT_PAT = /₱?[\d,]+(?:\.\d{1,2})?k?/gi;
   const matches = [...text.matchAll(AMOUNT_PAT)];
   if (matches.length <= 1) return [text.trim()].filter(Boolean);
 
+  const firstIndex = matches[0].index!;
+  const textBeforeFirst = text.slice(0, firstIndex).trim();
+
+  if (!textBeforeFirst) {
+    // Amount-first: "300 jollibee 500 mcdo" — split BEFORE each amount after the first
+    const segments: string[] = [];
+    for (let i = 0; i < matches.length; i++) {
+      const start = matches[i].index!;
+      const end   = i + 1 < matches.length ? matches[i + 1].index! : text.length;
+      const seg   = text.slice(start, end).trim();
+      if (seg) segments.push(seg);
+    }
+    return segments.filter(Boolean);
+  }
+
+  // Merchant-first: "jollibee 300 mcdo 500" — split AFTER each amount
   const segments: string[] = [];
   let pos = 0;
   for (const m of matches) {
-    const end = m.index! + m[0].length;
+    const end     = m.index! + m[0].length;
     const segment = text.slice(pos, end).trim();
     if (segment) segments.push(segment);
-    // advance past this amount and any whitespace
     pos = end;
     while (pos < text.length && text[pos] === ' ') pos++;
   }
-  // any trailing text (rare) appended to last segment
   const tail = text.slice(pos).trim();
   if (tail && segments.length > 0) segments[segments.length - 1] += ' ' + tail;
 
@@ -189,7 +220,9 @@ function splitByAmounts(text: string): string[] {
 }
 
 export function splitEntries(rawInput: string): string[] {
-  const chunks = rawInput.split(/[,\n;]+/).map((s) => s.trim()).filter(Boolean);
+  // Collapse multipliers first so "2x 150 jollibee" becomes "300 jollibee" before splitting
+  const collapsed = collapseMultipliers(rawInput);
+  const chunks    = collapsed.split(/[,\n;]+/).map((s) => s.trim()).filter(Boolean);
   const result: string[] = [];
   for (const chunk of chunks) {
     result.push(...splitByAmounts(chunk));

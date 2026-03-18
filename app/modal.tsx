@@ -39,7 +39,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S } from '@/constants/theme';
 import { CATEGORIES, getCategoryColor } from '@/constants/categories';
 import { usePro } from '@/hooks/use-pro';
-import { parseEntry } from '@/lib/ai/parse-entry';
+import { parseEntry, parseEntryFast } from '@/lib/ai/parse-entry';
 import { saveTransaction } from '@/lib/storage/transactions';
 import { scheduleAllNotifications } from '@/lib/notifications/triggers';
 import { useAccountStore } from '@/stores/account-store';
@@ -387,6 +387,7 @@ export default function ModalScreen() {
   const [selectedAccountId, setSelectedAccountId] = useState<string | undefined>();
   const [txType,            setTxType]            = useState<TxType>('expense');
   const [logged,            setLogged]            = useState(false);
+  const [isParsing,         setIsParsing]         = useState(false);
 
   // Legacy mode state
   const [legacyAmount,   setLegacyAmount]   = useState('');
@@ -402,6 +403,7 @@ export default function ModalScreen() {
   }, []);
 
   const accounts = useAccountStore((s) => s.accounts);
+  const parseSeq = useRef(0); // incremented each time we fire a parse; stale results are discarded
 
   // Default to first account
   useEffect(() => {
@@ -429,12 +431,30 @@ export default function ModalScreen() {
     }),
   ).current;
 
-  // Debounced async parsing — 300ms after user stops typing
+  // Phase 1 — Tier 1 only (sync, 150 ms debounce).
+  // Shows instant results for known merchants without waiting for AI.
   useEffect(() => {
-    if (!text.trim()) { setParsedEntries([]); return; }
+    const trimmed = text.trim();
+    if (!trimmed || !/\d/.test(trimmed)) { setParsedEntries([]); setIsParsing(false); return; }
+    setIsParsing(true);
+    const timer = setTimeout(() => {
+      const fast = parseEntryFast(trimmed, { accountId: selectedAccountId });
+      if (fast.length > 0) setParsedEntries(fast);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [text, selectedAccountId]);
+
+  // Phase 2 — Full parse with AI fallback (300 ms debounce).
+  // Fires after typing pauses; overwrites Phase 1 result with richer data.
+  useEffect(() => {
+    const trimmed = text.trim();
+    if (!trimmed || !/\d/.test(trimmed)) { setIsParsing(false); return; }
+    const seq = ++parseSeq.current;
     const timer = setTimeout(async () => {
-      const results = await parseEntry(text, { accountId: selectedAccountId });
-      setParsedEntries(results);
+      const results = await parseEntry(trimmed, { accountId: selectedAccountId });
+      if (parseSeq.current !== seq) return; // stale — user typed more, discard
+      if (results.length > 0) setParsedEntries(results);
+      setIsParsing(false);
     }, 300);
     return () => clearTimeout(timer);
   }, [text, selectedAccountId]);
@@ -647,9 +667,19 @@ export default function ModalScreen() {
 
                       {first ? (
                         <Animated.View entering={FadeIn.duration(200)} style={styles.preview}>
-                          <Text style={styles.previewLabel}>
-                            {multiCount > 1 ? `${multiCount} ENTRIES DETECTED` : 'PREVIEW'}
-                          </Text>
+                          <View style={styles.previewLabelRow}>
+                            <Text style={styles.previewLabel}>
+                              {multiCount > 1 ? `${multiCount} ENTRIES DETECTED` : 'PREVIEW'}
+                            </Text>
+                            {isParsing && (
+                              <View style={styles.parsingDot} />
+                            )}
+                            {!isParsing && parsedEntries.some((e) => e.parseTier === 3) && (
+                              <View style={styles.aiBadge}>
+                                <Text style={styles.aiBadgeText}>AI</Text>
+                              </View>
+                            )}
+                          </View>
                           <View style={styles.previewRow}>
                             <Text style={styles.previewMerchant}>
                               {multiCount > 1
@@ -669,6 +699,11 @@ export default function ModalScreen() {
                               </Text>
                             </View>
                           </View>
+                        </Animated.View>
+                      ) : isParsing ? (
+                        <Animated.View entering={FadeIn.duration(150)} style={styles.parsingRow}>
+                          <View style={styles.parsingDot} />
+                          <Text style={styles.parsingText}>Parsing...</Text>
                         </Animated.View>
                       ) : null}
                     </>
@@ -830,9 +865,26 @@ const styles = StyleSheet.create({
     backgroundColor: S.bgPage, borderRadius: 14, borderWidth: 1,
     borderColor: S.border, paddingHorizontal: 16, paddingVertical: 13, gap: 7,
   },
+  previewLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   previewLabel: {
     fontSize: 9, fontWeight: '700', letterSpacing: 1.5,
     color: S.textMuted, textTransform: 'uppercase',
+  },
+  aiBadge: {
+    backgroundColor: S.orange + '22', borderRadius: 4,
+    paddingHorizontal: 5, paddingVertical: 2,
+  },
+  aiBadgeText: {
+    fontSize: 8, fontWeight: '800', color: S.orange, letterSpacing: 0.8,
+  },
+  parsingDot: {
+    width: 6, height: 6, borderRadius: 3, backgroundColor: S.textMuted, opacity: 0.5,
+  },
+  parsingRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 4,
+  },
+  parsingText: {
+    fontSize: 12, color: S.textMuted, fontWeight: '500',
   },
   previewRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   previewMerchant: { fontSize: 17, fontWeight: '700', color: S.text, letterSpacing: -0.3 },
