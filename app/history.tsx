@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,11 +7,13 @@ import {
   Pressable,
   Modal,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
   SectionList,
   Alert,
   Animated,
+  Keyboard,
+  InputAccessoryView,
+  LayoutAnimation,
 } from 'react-native';
 import { useSwipeDismiss } from '@/hooks/use-swipe-dismiss';
 import { Ionicons } from '@expo/vector-icons';
@@ -124,6 +126,19 @@ function EditSheet({
   const [accountId, setAccountId] = useState(tx?.accountId ?? '');
   const { translateY, panHandlers } = useSwipeDismiss(onClose);
 
+  const [kbHeight, setKbHeight] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardWillShow', (e) => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKbHeight(e.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', () => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKbHeight(0);
+    });
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+
   // Reset when tx changes
   React.useEffect(() => {
     if (tx) {
@@ -166,10 +181,9 @@ function EditSheet({
 
   return (
     <Modal visible={!!tx} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={es.root}>
+      <View style={[es.root, { paddingBottom: kbHeight }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={es.kvWrap}>
-          <Animated.View style={[es.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
+          <Animated.View style={[es.sheet, { paddingBottom: kbHeight > 0 ? 8 : Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
             <View style={es.handleWrap} {...panHandlers}>
               <View style={es.handle} />
             </View>
@@ -202,6 +216,11 @@ function EditSheet({
               {/* Amount */}
               <View style={es.field}>
                 <Text style={es.label}>Amount (₱)</Text>
+                {Platform.OS === 'ios' && (
+                  <InputAccessoryView nativeID="edit-amount">
+                    <View />
+                  </InputAccessoryView>
+                )}
                 <View style={es.amountRow}>
                   <Text style={es.amountPrefix}>₱</Text>
                   <TextInput
@@ -209,6 +228,7 @@ function EditSheet({
                     value={amount}
                     onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
                     keyboardType="decimal-pad"
+                    inputAccessoryViewID="edit-amount"
                     placeholder="0"
                     placeholderTextColor={S.textMuted}
                   />
@@ -297,7 +317,6 @@ function EditSheet({
               </Pressable>
             </View>
           </Animated.View>
-        </KeyboardAvoidingView>
       </View>
     </Modal>
   );
@@ -453,7 +472,6 @@ const es = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
   },
-  kvWrap: { width: '100%' },
   handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   sheet: {
     backgroundColor: S.bgSurface,

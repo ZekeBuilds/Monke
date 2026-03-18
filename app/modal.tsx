@@ -13,6 +13,7 @@ import {
   Keyboard,
   Animated as RNAnimated,
   PanResponder,
+  InputAccessoryView,
 } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -36,11 +37,13 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { S } from '@/constants/theme';
+import { CATEGORIES, getCategoryColor } from '@/constants/categories';
 import { usePro } from '@/hooks/use-pro';
 import { parseEntry } from '@/lib/ai/parse-entry';
 import { saveTransaction } from '@/lib/storage/transactions';
 import { scheduleAllNotifications } from '@/lib/notifications/triggers';
 import { useAccountStore } from '@/stores/account-store';
+import { useUserStore } from '@/stores/user-store';
 import type { ParsedEntry, InputMode } from '@/types';
 
 type TxType = 'expense' | 'income';
@@ -267,18 +270,136 @@ function VoiceInput({ onResult, onCancel }: { onResult: (text: string) => void; 
   );
 }
 
+// ─── Legacy Input ─────────────────────────────────────────────────────────────
+
+const EXPENSE_CATEGORIES = CATEGORIES.filter(
+  (c) => c.name !== 'Transfer' && c.name !== 'Savings',
+);
+
+function LegacyInput({
+  txType,
+  amount,
+  setAmount,
+  description,
+  setDescription,
+  category,
+  setCategory,
+}: {
+  txType: TxType;
+  amount: string;
+  setAmount: (v: string) => void;
+  description: string;
+  setDescription: (v: string) => void;
+  category: string;
+  setCategory: (v: string) => void;
+}) {
+  const isIncome = txType === 'income';
+  const descRef = useRef<any>(null);
+
+  return (
+    <View style={leg.wrap}>
+      {/* Empty accessory view removes the Next/Done toolbar above decimal-pad keyboard on iOS */}
+      {Platform.OS === 'ios' && (
+        <InputAccessoryView nativeID="legacy-amount">
+          <View />
+        </InputAccessoryView>
+      )}
+
+      {/* Amount */}
+      <View style={leg.amountRow}>
+        <Text style={leg.amountPrefix}>₱</Text>
+        <TextInput
+          style={leg.amountInput}
+          placeholder="0"
+          placeholderTextColor={S.textMuted}
+          value={amount}
+          onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
+          keyboardType="decimal-pad"
+          inputAccessoryViewID="legacy-amount"
+          autoFocus
+          returnKeyType="next"
+          onSubmitEditing={() => descRef.current?.focus()}
+        />
+      </View>
+
+      {/* Description */}
+      <TextInput
+        ref={descRef}
+        style={leg.descInput}
+        placeholder={isIncome ? 'Source (salary, freelance...)' : 'Description (optional)'}
+        placeholderTextColor={S.textMuted}
+        value={description}
+        onChangeText={setDescription}
+        returnKeyType="done"
+      />
+
+      {/* Category strip — expense only */}
+      {!isIncome && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={leg.catStrip}
+          keyboardShouldPersistTaps="handled"
+        >
+          {EXPENSE_CATEGORIES.map((cat) => {
+            const active = category === cat.name;
+            return (
+              <Pressable
+                key={cat.name}
+                onPress={() => setCategory(cat.name)}
+                style={[
+                  leg.catChip,
+                  active && { backgroundColor: cat.color + '18', borderColor: cat.color },
+                ]}
+              >
+                <Ionicons
+                  name={cat.icon as any}
+                  size={14}
+                  color={active ? cat.color : S.textMuted}
+                />
+                <Text
+                  style={[leg.catChipText, active && { color: cat.color, fontWeight: '700' }]}
+                  numberOfLines={1}
+                >
+                  {cat.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function ModalScreen() {
   const insets = useSafeAreaInsets();
   const { isPro } = usePro();
-  const [visible,         setVisible]         = useState(true);
-  const [mode,            setMode]            = useState<InputMode>('text');
-  const [text,            setText]            = useState('');
-  const [parsedEntries,   setParsedEntries]   = useState<ParsedEntry[]>([]);
+  const loggingMode = useUserStore((s) => s.loggingMode);
+  const isLegacy = loggingMode === 'legacy';
+
+  const [visible,           setVisible]           = useState(true);
+  const [mode,              setMode]              = useState<InputMode>('text');
+  const [text,              setText]              = useState('');
+  const [parsedEntries,     setParsedEntries]     = useState<ParsedEntry[]>([]);
   const [selectedAccountId, setSelectedAccountId] = useState<string | undefined>();
-  const [txType,          setTxType]          = useState<TxType>('expense');
-  const [logged,          setLogged]          = useState(false);
+  const [txType,            setTxType]            = useState<TxType>('expense');
+  const [logged,            setLogged]            = useState(false);
+
+  // Legacy mode state
+  const [legacyAmount,   setLegacyAmount]   = useState('');
+  const [legacyDesc,     setLegacyDesc]     = useState('');
+  const [legacyCategory, setLegacyCategory] = useState('Food & Dining');
+
+  // Track keyboard so we can collapse bottom padding when it's open
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardWillShow', () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboardVisible(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
 
   const accounts = useAccountStore((s) => s.accounts);
 
@@ -351,47 +472,73 @@ export default function ModalScreen() {
   }, []);
 
   const handleLog = useCallback(async () => {
-    if (parsedEntries.length === 0) return;
     Keyboard.dismiss();
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const isIncome = txType === 'income';
-    for (const entry of parsedEntries) {
+
+    if (isLegacy) {
+      const amt = parseFloat(legacyAmount);
+      if (!(amt > 0)) return;
+      const cat = isIncome ? 'Income' : legacyCategory;
       saveTransaction({
-        rawText:   text,
-        merchant:  entry.merchant,
-        category:  isIncome ? 'Income' : entry.category,
-        amount:    entry.amount,
-        quantity:  entry.quantity,
+        rawText:   legacyDesc || legacyAmount,
+        merchant:  legacyDesc.trim() || (isIncome ? 'Income' : 'Expense'),
+        category:  cat,
+        amount:    amt,
+        quantity:  1,
         type:      txType,
-        accountId: entry.accountId ?? selectedAccountId ?? '',
-        date:      entry.date,
+        accountId: selectedAccountId ?? '',
+        date:      Date.now(),
         status:    'parsed',
-        parseTier: entry.parseTier,
+        parseTier: 1,
         notes:     '',
-        color:     isIncome ? S.green : entry.color,
+        color:     isIncome ? S.green : getCategoryColor(cat),
       });
+    } else {
+      if (parsedEntries.length === 0) return;
+      for (const entry of parsedEntries) {
+        saveTransaction({
+          rawText:   text,
+          merchant:  entry.merchant,
+          category:  isIncome ? 'Income' : entry.category,
+          amount:    entry.amount,
+          quantity:  entry.quantity,
+          type:      txType,
+          accountId: entry.accountId ?? selectedAccountId ?? '',
+          date:      entry.date,
+          status:    'parsed',
+          parseTier: entry.parseTier,
+          notes:     '',
+          color:     isIncome ? S.green : entry.color,
+        });
+      }
     }
+
     scheduleAllNotifications().catch(() => null);
     setLogged(true);
     setTimeout(() => {
       setVisible(false);
       setTimeout(() => router.back(), 320);
     }, 700);
-  }, [parsedEntries, text, txType, selectedAccountId]);
+  }, [isLegacy, legacyAmount, legacyDesc, legacyCategory, parsedEntries, text, txType, selectedAccountId]);
 
   const handleVoiceResult = useCallback((result: string) => {
-    setText(result);
+    if (isLegacy) setLegacyDesc(result);
+    else setText(result);
     setMode('text');
-  }, []);
+  }, [isLegacy]);
 
   const handleReceiptResult = useCallback((result: string) => {
-    setText(result);
+    if (isLegacy) setLegacyDesc(result);
+    else setText(result);
     setMode('text');
-  }, []);
+  }, [isLegacy]);
 
   const first      = parsedEntries[0];
   const multiCount = parsedEntries.length;
-  const isLogging  = mode === 'text' && parsedEntries.length > 0;
+  const isLogging  = mode === 'text' && (
+    isLegacy ? parseFloat(legacyAmount) > 0 : parsedEntries.length > 0
+  );
 
   return (
     <View style={styles.root}>
@@ -412,7 +559,7 @@ export default function ModalScreen() {
               style={styles.kvWrap}
             >
               <RNAnimated.View
-                style={[styles.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24), transform: [{ translateY }] }]}
+                style={[styles.sheet, { paddingBottom: keyboardVisible ? 8 : Math.max(insets.bottom + 8, 24), transform: [{ translateY }] }]}
               >
                 <View style={styles.handleWrap} {...panResponder.panHandlers}>
                   <View style={styles.handle} />
@@ -475,45 +622,57 @@ export default function ModalScreen() {
 
                 {/* ── Text mode ── */}
                 {mode === 'text' && (
-                  <>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="jollibee 150, grab 90..."
-                      placeholderTextColor={S.textMuted}
-                      value={text}
-                      onChangeText={handleTextChange}
-                      autoFocus
-                      multiline
-                      returnKeyType="done"
+                  isLegacy ? (
+                    <LegacyInput
+                      txType={txType}
+                      amount={legacyAmount}
+                      setAmount={setLegacyAmount}
+                      description={legacyDesc}
+                      setDescription={setLegacyDesc}
+                      category={legacyCategory}
+                      setCategory={setLegacyCategory}
                     />
+                  ) : (
+                    <>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="jollibee 150, grab 90..."
+                        placeholderTextColor={S.textMuted}
+                        value={text}
+                        onChangeText={handleTextChange}
+                        autoFocus
+                        multiline
+                        returnKeyType="done"
+                      />
 
-                    {first ? (
-                      <Animated.View entering={FadeIn.duration(200)} style={styles.preview}>
-                        <Text style={styles.previewLabel}>
-                          {multiCount > 1 ? `${multiCount} ENTRIES DETECTED` : 'PREVIEW'}
-                        </Text>
-                        <View style={styles.previewRow}>
-                          <Text style={styles.previewMerchant}>
-                            {multiCount > 1
-                              ? parsedEntries.map((e) => e.merchant).join(', ')
-                              : first.merchant}
+                      {first ? (
+                        <Animated.View entering={FadeIn.duration(200)} style={styles.preview}>
+                          <Text style={styles.previewLabel}>
+                            {multiCount > 1 ? `${multiCount} ENTRIES DETECTED` : 'PREVIEW'}
                           </Text>
-                          <View style={styles.previewRight}>
-                            {multiCount === 1 && txType === 'expense' && (
-                              <View style={[styles.catBadge, { backgroundColor: first.color + '22' }]}>
-                                <Text style={[styles.catBadgeText, { color: first.color }]}>
-                                  {first.category}
-                                </Text>
-                              </View>
-                            )}
-                            <Text style={[styles.previewAmount, { color: typeColor }]}>
-                              {isExpense ? '−' : '+'} ₱{parsedEntries.reduce((s, e) => s + e.amount, 0).toLocaleString('en-PH')}
+                          <View style={styles.previewRow}>
+                            <Text style={styles.previewMerchant}>
+                              {multiCount > 1
+                                ? parsedEntries.map((e) => e.merchant).join(', ')
+                                : first.merchant}
                             </Text>
+                            <View style={styles.previewRight}>
+                              {multiCount === 1 && txType === 'expense' && (
+                                <View style={[styles.catBadge, { backgroundColor: first.color + '22' }]}>
+                                  <Text style={[styles.catBadgeText, { color: first.color }]}>
+                                    {first.category}
+                                  </Text>
+                                </View>
+                              )}
+                              <Text style={[styles.previewAmount, { color: typeColor }]}>
+                                {isExpense ? '−' : '+'} ₱{parsedEntries.reduce((s, e) => s + e.amount, 0).toLocaleString('en-PH')}
+                              </Text>
+                            </View>
                           </View>
-                        </View>
-                      </Animated.View>
-                    ) : null}
-                  </>
+                        </Animated.View>
+                      ) : null}
+                    </>
+                  )
                 )}
 
                 {/* ── Voice mode ── */}
@@ -792,6 +951,67 @@ const sc = StyleSheet.create({
   },
   permBtnText: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
   permCancel: { fontSize: 14, color: 'rgba(255,255,255,0.4)', fontWeight: '500' },
+});
+
+// ─── Legacy input styles ──────────────────────────────────────────────────────
+
+const leg = StyleSheet.create({
+  wrap: { gap: 10 },
+  amountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: S.bgPage,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: S.border,
+    paddingHorizontal: 16,
+  },
+  amountPrefix: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: S.textSub,
+    marginRight: 4,
+  },
+  amountInput: {
+    flex: 1,
+    fontSize: 28,
+    fontWeight: '700',
+    color: S.text,
+    letterSpacing: -0.8,
+    paddingVertical: 12,
+  },
+  descInput: {
+    backgroundColor: S.bgPage,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: S.border,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    fontSize: 15,
+    color: S.text,
+    fontWeight: '400',
+  },
+  catStrip: {
+    flexDirection: 'row',
+    gap: 7,
+    paddingRight: 4,
+  },
+  catChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: S.border,
+    backgroundColor: S.bgPage,
+  },
+  catChipText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: S.textMuted,
+  },
 });
 
 // ─── Voice input styles ───────────────────────────────────────────────────────

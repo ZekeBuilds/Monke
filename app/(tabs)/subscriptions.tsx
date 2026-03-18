@@ -7,9 +7,11 @@ import {
   Pressable,
   Modal,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
   Animated as RNAnimated,
+  Keyboard,
+  InputAccessoryView,
+  LayoutAnimation,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -183,6 +185,19 @@ function AddSubSheet({
   const canSave = name.trim().length > 0 && parseFloat(amount) > 0;
   const { translateY, panHandlers } = useSwipeDismiss(handleClose);
 
+  const [kbHeight, setKbHeight] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardWillShow', (e) => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKbHeight(e.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', () => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKbHeight(0);
+    });
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+
   useEffect(() => {
     if (visible) translateY.setValue(0);
   }, [visible]);
@@ -205,22 +220,32 @@ function AddSubSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <View style={sh.overlay}>
+      <View style={[sh.overlay, { paddingBottom: kbHeight }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={sh.kvWrap}>
-          <RNAnimated.View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
+        <RNAnimated.View style={[sh.sheet, { paddingBottom: kbHeight > 0 ? 8 : Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
 
-            <View style={sh.handleWrap} {...panHandlers}>
-              <View style={sh.handle} />
-            </View>
+          <View style={sh.handleWrap} {...panHandlers}>
+            <View style={sh.handle} />
+          </View>
 
-            <View style={sh.titleRow}>
-              <Text style={sh.title}>Add Subscription</Text>
-              <Pressable onPress={handleClose} style={sh.closeBtn} hitSlop={14}>
-                <Text style={sh.closeBtnText}>✕</Text>
-              </Pressable>
-            </View>
+          <View style={sh.titleRow}>
+            <Text style={sh.title}>Add Subscription</Text>
+            <Pressable onPress={handleClose} style={sh.closeBtn} hitSlop={14}>
+              <Text style={sh.closeBtnText}>✕</Text>
+            </Pressable>
+          </View>
 
+          {Platform.OS === 'ios' && (
+            <InputAccessoryView nativeID="sub-amount">
+              <View />
+            </InputAccessoryView>
+          )}
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={sh.scrollContent}
+          >
             <View style={sh.field}>
               <Text style={sh.fieldLabel}>SERVICE NAME</Text>
               <TextInput
@@ -243,6 +268,7 @@ function AddSubSheet({
                 value={amount}
                 onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
                 keyboardType="decimal-pad"
+                inputAccessoryViewID="sub-amount"
                 returnKeyType="done"
               />
             </View>
@@ -291,9 +317,9 @@ function AddSubSheet({
                 Add Subscription
               </Text>
             </Pressable>
+          </ScrollView>
 
-          </RNAnimated.View>
-        </KeyboardAvoidingView>
+        </RNAnimated.View>
       </View>
     </Modal>
   );
@@ -336,6 +362,19 @@ function SubDetailSheet({
   const handleClose = () => { setEditing(false); onClose(); };
   const { translateY, panHandlers: detailPanHandlers } = useSwipeDismiss(handleClose);
 
+  const [kbHeight, setKbHeight] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardWillShow', (e) => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKbHeight(e.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', () => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKbHeight(0);
+    });
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+
   React.useEffect(() => {
     if (visible) translateY.setValue(0);
   }, [visible]);
@@ -359,10 +398,9 @@ function SubDetailSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <View style={sh.overlay}>
+      <View style={[sh.overlay, { paddingBottom: kbHeight }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={sh.kvWrap}>
-          <RNAnimated.View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
+          <RNAnimated.View style={[sh.sheet, { paddingBottom: kbHeight > 0 ? 8 : Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
 
             <View style={sh.handleWrap} {...detailPanHandlers}>
               <View style={sh.handle} />
@@ -402,11 +440,17 @@ function SubDetailSheet({
 
                 <View style={sh.field}>
                   <Text style={sh.fieldLabel}>AMOUNT (₱)</Text>
+                  {Platform.OS === 'ios' && (
+                    <InputAccessoryView nativeID="sub-edit-amount">
+                      <View />
+                    </InputAccessoryView>
+                  )}
                   <TextInput
                     style={sh.input}
                     value={editAmount}
                     onChangeText={(t) => setEditAmount(t.replace(/[^0-9.]/g, ''))}
                     keyboardType="decimal-pad"
+                    inputAccessoryViewID="sub-edit-amount"
                     placeholder="0"
                     placeholderTextColor={S.textMuted}
                     returnKeyType="done"
@@ -488,7 +532,6 @@ function SubDetailSheet({
             )}
 
           </RNAnimated.View>
-        </KeyboardAvoidingView>
       </View>
     </Modal>
   );
@@ -718,8 +761,9 @@ const sh = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
   },
-  kvWrap: {
-    width: '100%',
+  scrollContent: {
+    gap: 16,
+    paddingBottom: 4,
   },
   sheet: {
     backgroundColor: S.bgSurface,
@@ -727,7 +771,8 @@ const sh = StyleSheet.create({
     borderTopRightRadius: 32,
     paddingHorizontal: 20,
     paddingTop: 10,
-    gap: 16,
+    gap: 12,
+    maxHeight: '90%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -6 },
     shadowOpacity: 0.1,
