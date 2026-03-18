@@ -6,6 +6,7 @@ import type { UserProfile, Plan, Currency, PaydayType } from '@/types';
 interface UserState extends UserProfile {
   hasCompletedOnboarding: boolean;
   subsCountTowardBudget: boolean;
+  loggingMode: 'smart' | 'legacy';
 
   // Actions
   setProfile: (profile: Partial<UserProfile>) => void;
@@ -16,11 +17,12 @@ interface UserState extends UserProfile {
   setNotifications: (enabled: boolean) => void;
   setWeeklyRecap: (enabled: boolean) => void;
   setSubsCountTowardBudget: (enabled: boolean) => void;
+  setLoggingMode: (mode: 'smart' | 'legacy') => void;
   completeOnboarding: () => void;
   reset: () => void;
 }
 
-const DEFAULT_STATE: UserProfile & { hasCompletedOnboarding: boolean; subsCountTowardBudget: boolean } = {
+const DEFAULT_STATE: UserProfile & { hasCompletedOnboarding: boolean; subsCountTowardBudget: boolean; loggingMode: 'smart' | 'legacy' } = {
   id: undefined,
   displayName: '',
   currency: 'PHP',
@@ -31,6 +33,7 @@ const DEFAULT_STATE: UserProfile & { hasCompletedOnboarding: boolean; subsCountT
   weeklyRecapEnabled: true,
   hasCompletedOnboarding: false,
   subsCountTowardBudget: false,
+  loggingMode: 'smart',
 };
 
 export const useUserStore = create<UserState>()(
@@ -46,6 +49,7 @@ export const useUserStore = create<UserState>()(
       setNotifications: (notificationsEnabled) => set({ notificationsEnabled }),
       setWeeklyRecap: (weeklyRecapEnabled) => set({ weeklyRecapEnabled }),
       setSubsCountTowardBudget: (subsCountTowardBudget) => set({ subsCountTowardBudget }),
+      setLoggingMode: (loggingMode) => set({ loggingMode }),
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
       reset: () => set(DEFAULT_STATE),
     }),

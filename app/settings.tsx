@@ -486,6 +486,8 @@ export default function SettingsScreen() {
   const setCurrency = useUserStore((s) => s.setCurrency);
   const subsCountTowardBudget    = useUserStore((s) => s.subsCountTowardBudget);
   const setSubsCountTowardBudget = useUserStore((s) => s.setSubsCountTowardBudget);
+  const loggingMode    = useUserStore((s) => s.loggingMode);
+  const setLoggingMode = useUserStore((s) => s.setLoggingMode);
   const globalLimit  = useBudgetStore((s) => s.globalLimit);
   const globalPeriod = useBudgetStore((s) => s.globalPeriod);
 
@@ -599,6 +601,12 @@ export default function SettingsScreen() {
             value={currency}
             chevron
             onPress={() => setCurrencyPickerOpen(true)}
+          />
+          <RowToggle
+            icon="sparkles-outline"
+            label="Smart logging"
+            value={loggingMode === 'smart'}
+            onChange={(v) => setLoggingMode(v ? 'smart' : 'legacy')}
           />
           <RowToggle
             icon="notifications-outline"

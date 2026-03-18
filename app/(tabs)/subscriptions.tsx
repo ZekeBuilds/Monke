@@ -7,10 +7,11 @@ import {
   Pressable,
   Modal,
   TextInput,
-  KeyboardAvoidingView,
   Platform,
-  Dimensions,
   Animated as RNAnimated,
+  Keyboard,
+  InputAccessoryView,
+  LayoutAnimation,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,6 +29,7 @@ import type { Subscription, Frequency } from '@/types';
 
 const COLOR_OPTIONS = [S.dotRed, S.dotBlue, S.dotGreen, S.dotAmber, S.dotPurple, '#888888'];
 const FREQ_OPTIONS: Frequency[] = ['Monthly', 'Weekly', 'Yearly'];
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -42,15 +44,24 @@ function monthlyAmount(sub: Subscription): number {
   return sub.amount;
 }
 
-// ─── Calendar Picker ──────────────────────────────────────────────────────────
+function fmtDate(d: Date) {
+  return d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+}
 
-const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+// ─── Compact Date Picker ──────────────────────────────────────────────────────
 
-function CalendarPicker({ selected, onChange }: { selected: Date | null; onChange: (d: Date) => void }) {
+function DatePicker({
+  selected,
+  onChange,
+}: {
+  selected: Date;
+  onChange: (d: Date) => void;
+}) {
   const today = new Date();
-  const [viewYear, setViewYear] = useState(selected?.getFullYear() ?? today.getFullYear());
-  const [viewMonth, setViewMonth] = useState(selected?.getMonth() ?? today.getMonth());
+  const [viewYear, setViewYear] = useState(selected.getFullYear());
+  const [viewMonth, setViewMonth] = useState(selected.getMonth());
+
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
 
   const prevMonth = () => {
     if (viewMonth === 0) { setViewMonth(11); setViewYear(y => y - 1); }
@@ -61,66 +72,55 @@ function CalendarPicker({ selected, onChange }: { selected: Date | null; onChang
     else setViewMonth(m => m + 1);
   };
 
-  const firstDay = new Date(viewYear, viewMonth, 1).getDay();
-  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-
-  const cells: (number | null)[] = [
-    ...Array(firstDay).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
-  while (cells.length % 7 !== 0) cells.push(null);
-
-  const isSelected = (day: number) =>
-    selected !== null &&
-    selected.getFullYear() === viewYear &&
+  const isSelected = (d: number) =>
+    selected.getDate() === d &&
     selected.getMonth() === viewMonth &&
-    selected.getDate() === day;
+    selected.getFullYear() === viewYear;
 
-  const isToday = (day: number) =>
-    today.getFullYear() === viewYear &&
+  const isToday = (d: number) =>
+    today.getDate() === d &&
     today.getMonth() === viewMonth &&
-    today.getDate() === day;
+    today.getFullYear() === viewYear;
 
   return (
-    <View style={cal.wrap}>
-      <View style={cal.nav}>
-        <Pressable onPress={prevMonth} hitSlop={12} style={cal.navBtn}>
-          <Text style={cal.navArrow}>‹</Text>
+    <View style={dp.wrap}>
+      <View style={dp.nav}>
+        <Pressable onPress={prevMonth} hitSlop={12} style={dp.navBtn}>
+          <Ionicons name="chevron-back" size={15} color={S.textSub} />
         </Pressable>
-        <Text style={cal.monthLabel}>{MONTHS[viewMonth]} {viewYear}</Text>
-        <Pressable onPress={nextMonth} hitSlop={12} style={cal.navBtn}>
-          <Text style={cal.navArrow}>›</Text>
+        <Text style={dp.monthLabel}>{MONTHS[viewMonth]} {viewYear}</Text>
+        <Pressable onPress={nextMonth} hitSlop={12} style={dp.navBtn}>
+          <Ionicons name="chevron-forward" size={15} color={S.textSub} />
         </Pressable>
       </View>
 
-      <View style={cal.row}>
-        {DAYS.map(d => (
-          <View key={d} style={cal.cell}>
-            <Text style={cal.dayHeader}>{d}</Text>
-          </View>
-        ))}
-      </View>
-
-      {Array.from({ length: cells.length / 7 }, (_, row) => (
-        <View key={row} style={cal.row}>
-          {cells.slice(row * 7, row * 7 + 7).map((day, col) => (
-            <Pressable
-              key={col}
-              style={cal.cell}
-              onPress={() => day && onChange(new Date(viewYear, viewMonth, day))}
-              disabled={!day}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={dp.strip}
+      >
+        {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((d) => (
+          <Pressable
+            key={d}
+            onPress={() => onChange(new Date(viewYear, viewMonth, d))}
+            style={[
+              dp.chip,
+              isSelected(d) && dp.chipActive,
+              isToday(d) && !isSelected(d) && dp.chipToday,
+            ]}
+          >
+            <Text
+              style={[
+                dp.chipText,
+                isSelected(d) && dp.chipTextActive,
+                isToday(d) && !isSelected(d) && dp.chipTextToday,
+              ]}
             >
-              {day ? (
-                <View style={[cal.dayWrap, isSelected(day) && cal.daySelected, isToday(day) && !isSelected(day) && cal.dayToday]}>
-                  <Text style={[cal.dayText, isSelected(day) && cal.dayTextSelected, isToday(day) && !isSelected(day) && cal.dayTextToday]}>
-                    {day}
-                  </Text>
-                </View>
-              ) : null}
-            </Pressable>
-          ))}
-        </View>
-      ))}
+              {d}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
     </View>
   );
 }
@@ -137,10 +137,7 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) =>
   const offset = useSharedValue(value ? THUMB_ON : THUMB_OFF);
 
   useEffect(() => {
-    offset.value = withSpring(value ? THUMB_ON : THUMB_OFF, {
-      damping: 16,
-      stiffness: 320,
-    });
+    offset.value = withSpring(value ? THUMB_ON : THUMB_OFF, { damping: 16, stiffness: 320 });
   }, [value]);
 
   const thumbStyle = useAnimatedStyle(() => ({
@@ -173,36 +170,46 @@ function AddSubSheet({
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [frequency, setFrequency] = useState<Frequency>('Monthly');
-  const [startDate, setStartDate] = useState<Date | null>(null);
+  const [startDate, setStartDate] = useState(new Date());
   const [color, setColor] = useState(S.dotBlue);
 
   const reset = () => {
     setName('');
     setAmount('');
     setFrequency('Monthly');
-    setStartDate(null);
+    setStartDate(new Date());
     setColor(S.dotBlue);
   };
 
-  const handleClose = () => {
-    reset();
-    onClose();
-  };
-
+  const handleClose = () => { reset(); onClose(); };
   const canSave = name.trim().length > 0 && parseFloat(amount) > 0;
   const { translateY, panHandlers } = useSwipeDismiss(handleClose);
 
+  const [kbHeight, setKbHeight] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardWillShow', (e) => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKbHeight(e.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', () => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKbHeight(0);
+    });
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+
+  useEffect(() => {
+    if (visible) translateY.setValue(0);
+  }, [visible]);
+
   const handleSave = useCallback(() => {
     if (!canSave) return;
-    const due = startDate
-      ? startDate.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })
-      : 'TBD';
     onAdd({
       name: name.trim(),
       amount: parseFloat(amount),
       frequency,
-      dueDate: due,
-      nextDue: startDate ? startDate.getTime() : Date.now(),
+      dueDate: fmtDate(startDate),
+      nextDue: startDate.getTime(),
       color,
       status: 'active',
       autoDetected: false,
@@ -213,26 +220,33 @@ function AddSubSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <View style={sh.overlay}>
+      <View style={[sh.overlay, { paddingBottom: kbHeight }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={sh.kvWrap}>
-          <RNAnimated.View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
-            <View style={sh.handleWrap} {...panHandlers}>
-              <View style={sh.handle} />
-            </View>
+        <RNAnimated.View style={[sh.sheet, { paddingBottom: kbHeight > 0 ? 8 : Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
 
-            <View style={sh.titleRow}>
-              <Text style={sh.title}>Add Subscription</Text>
-              <Pressable onPress={handleClose} style={sh.closeBtn} hitSlop={14}>
-                <Text style={sh.closeBtnText}>✕</Text>
-              </Pressable>
-            </View>
+          <View style={sh.handleWrap} {...panHandlers}>
+            <View style={sh.handle} />
+          </View>
 
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={sh.scrollContent}
-            >
+          <View style={sh.titleRow}>
+            <Text style={sh.title}>Add Subscription</Text>
+            <Pressable onPress={handleClose} style={sh.closeBtn} hitSlop={14}>
+              <Text style={sh.closeBtnText}>✕</Text>
+            </Pressable>
+          </View>
+
+          {Platform.OS === 'ios' && (
+            <InputAccessoryView nativeID="sub-amount">
+              <View />
+            </InputAccessoryView>
+          )}
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={sh.scrollContent}
+          >
+            <View style={sh.field}>
               <Text style={sh.fieldLabel}>SERVICE NAME</Text>
               <TextInput
                 style={sh.input}
@@ -243,7 +257,9 @@ function AddSubSheet({
                 autoFocus
                 returnKeyType="next"
               />
+            </View>
 
+            <View style={sh.field}>
               <Text style={sh.fieldLabel}>AMOUNT (₱)</Text>
               <TextInput
                 style={sh.input}
@@ -252,9 +268,12 @@ function AddSubSheet({
                 value={amount}
                 onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ''))}
                 keyboardType="decimal-pad"
+                inputAccessoryViewID="sub-amount"
                 returnKeyType="done"
               />
+            </View>
 
+            <View style={sh.field}>
               <Text style={sh.fieldLabel}>FREQUENCY</Text>
               <View style={sh.segRow}>
                 {FREQ_OPTIONS.map((f) => (
@@ -267,10 +286,14 @@ function AddSubSheet({
                   </Pressable>
                 ))}
               </View>
+            </View>
 
+            <View style={sh.field}>
               <Text style={sh.fieldLabel}>START DATE</Text>
-              <CalendarPicker selected={startDate} onChange={setStartDate} />
+              <DatePicker selected={startDate} onChange={setStartDate} />
+            </View>
 
+            <View style={sh.field}>
               <Text style={sh.fieldLabel}>COLOR</Text>
               <View style={sh.colorRow}>
                 {COLOR_OPTIONS.map((c) => (
@@ -283,19 +306,20 @@ function AddSubSheet({
                   </Pressable>
                 ))}
               </View>
+            </View>
 
-              <Pressable
-                style={[sh.cta, !canSave && sh.ctaDisabled]}
-                onPress={handleSave}
-                disabled={!canSave}
-              >
-                <Text style={[sh.ctaText, !canSave && sh.ctaTextDisabled]}>
-                  Add Subscription
-                </Text>
-              </Pressable>
-            </ScrollView>
-          </RNAnimated.View>
-        </KeyboardAvoidingView>
+            <Pressable
+              style={[sh.cta, !canSave && sh.ctaDisabled]}
+              onPress={handleSave}
+              disabled={!canSave}
+            >
+              <Text style={[sh.ctaText, !canSave && sh.ctaTextDisabled]}>
+                Add Subscription
+              </Text>
+            </Pressable>
+          </ScrollView>
+
+        </RNAnimated.View>
       </View>
     </Modal>
   );
@@ -335,12 +359,25 @@ function SubDetailSheet({
     }
   }, [sub?.id]);
 
-  const handleClose = () => {
-    setEditing(false);
-    onClose();
-  };
-
+  const handleClose = () => { setEditing(false); onClose(); };
   const { translateY, panHandlers: detailPanHandlers } = useSwipeDismiss(handleClose);
+
+  const [kbHeight, setKbHeight] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardWillShow', (e) => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKbHeight(e.endCoordinates.height);
+    });
+    const hide = Keyboard.addListener('keyboardWillHide', () => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKbHeight(0);
+    });
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+
+  React.useEffect(() => {
+    if (visible) translateY.setValue(0);
+  }, [visible]);
 
   if (!sub) return null;
 
@@ -361,10 +398,10 @@ function SubDetailSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <View style={sh.overlay}>
+      <View style={[sh.overlay, { paddingBottom: kbHeight }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={sh.kvWrap}>
-          <RNAnimated.View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
+          <RNAnimated.View style={[sh.sheet, { paddingBottom: kbHeight > 0 ? 8 : Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
+
             <View style={sh.handleWrap} {...detailPanHandlers}>
               <View style={sh.handle} />
             </View>
@@ -388,56 +425,66 @@ function SubDetailSheet({
             </View>
 
             {editing ? (
-              <ScrollView
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={sh.scrollContent}
-              >
-                <Text style={sh.fieldLabel}>SERVICE NAME</Text>
-                <TextInput
-                  style={sh.input}
-                  value={editName}
-                  onChangeText={setEditName}
-                  placeholder="Netflix, Spotify..."
-                  placeholderTextColor={S.textMuted}
-                  autoFocus
-                />
-
-                <Text style={sh.fieldLabel}>AMOUNT (₱)</Text>
-                <TextInput
-                  style={sh.input}
-                  value={editAmount}
-                  onChangeText={(t) => setEditAmount(t.replace(/[^0-9.]/g, ''))}
-                  keyboardType="decimal-pad"
-                  placeholder="0"
-                  placeholderTextColor={S.textMuted}
-                  returnKeyType="done"
-                />
-
-                <Text style={sh.fieldLabel}>FREQUENCY</Text>
-                <View style={sh.segRow}>
-                  {FREQ_OPTIONS.map((f) => (
-                    <Pressable
-                      key={f}
-                      onPress={() => setEditFreq(f)}
-                      style={[sh.seg, editFreq === f && sh.segActive]}
-                    >
-                      <Text style={[sh.segText, editFreq === f && sh.segTextActive]}>{f}</Text>
-                    </Pressable>
-                  ))}
+              <>
+                <View style={sh.field}>
+                  <Text style={sh.fieldLabel}>SERVICE NAME</Text>
+                  <TextInput
+                    style={sh.input}
+                    value={editName}
+                    onChangeText={setEditName}
+                    placeholder="Netflix, Spotify..."
+                    placeholderTextColor={S.textMuted}
+                    autoFocus
+                  />
                 </View>
 
-                <Text style={sh.fieldLabel}>COLOR</Text>
-                <View style={sh.colorRow}>
-                  {COLOR_OPTIONS.map((c) => (
-                    <Pressable
-                      key={c}
-                      onPress={() => setEditColor(c)}
-                      style={[sh.colorDot, { backgroundColor: c }, editColor === c && sh.colorDotSelected]}
-                    >
-                      {editColor === c && <Text style={sh.colorCheck}>✓</Text>}
-                    </Pressable>
-                  ))}
+                <View style={sh.field}>
+                  <Text style={sh.fieldLabel}>AMOUNT (₱)</Text>
+                  {Platform.OS === 'ios' && (
+                    <InputAccessoryView nativeID="sub-edit-amount">
+                      <View />
+                    </InputAccessoryView>
+                  )}
+                  <TextInput
+                    style={sh.input}
+                    value={editAmount}
+                    onChangeText={(t) => setEditAmount(t.replace(/[^0-9.]/g, ''))}
+                    keyboardType="decimal-pad"
+                    inputAccessoryViewID="sub-edit-amount"
+                    placeholder="0"
+                    placeholderTextColor={S.textMuted}
+                    returnKeyType="done"
+                  />
+                </View>
+
+                <View style={sh.field}>
+                  <Text style={sh.fieldLabel}>FREQUENCY</Text>
+                  <View style={sh.segRow}>
+                    {FREQ_OPTIONS.map((f) => (
+                      <Pressable
+                        key={f}
+                        onPress={() => setEditFreq(f)}
+                        style={[sh.seg, editFreq === f && sh.segActive]}
+                      >
+                        <Text style={[sh.segText, editFreq === f && sh.segTextActive]}>{f}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+
+                <View style={sh.field}>
+                  <Text style={sh.fieldLabel}>COLOR</Text>
+                  <View style={sh.colorRow}>
+                    {COLOR_OPTIONS.map((c) => (
+                      <Pressable
+                        key={c}
+                        onPress={() => setEditColor(c)}
+                        style={[sh.colorDot, { backgroundColor: c }, editColor === c && sh.colorDotSelected]}
+                      >
+                        {editColor === c && <Text style={sh.colorCheck}>✓</Text>}
+                      </Pressable>
+                    ))}
+                  </View>
                 </View>
 
                 <Pressable
@@ -450,7 +497,7 @@ function SubDetailSheet({
                 <Pressable onPress={() => setEditing(false)} style={det.cancelEditBtn}>
                   <Text style={det.cancelEditText}>Cancel</Text>
                 </Pressable>
-              </ScrollView>
+              </>
             ) : (
               <>
                 <View style={[det.serviceCard, { backgroundColor: sub.color + '12' }]}>
@@ -483,8 +530,8 @@ function SubDetailSheet({
                 </Pressable>
               </>
             )}
+
           </RNAnimated.View>
-        </KeyboardAvoidingView>
       </View>
     </Modal>
   );
@@ -519,7 +566,6 @@ function HeroCard({ subs }: { subs: Subscription[] }) {
 function InsightCard({ subs }: { subs: Subscription[] }) {
   const paused = subs.filter((s) => !isActive(s));
   if (paused.length === 0) return null;
-
   const sub = paused[0];
   return (
     <View style={styles.insightCard}>
@@ -552,14 +598,10 @@ function SubRow({
       onPress={() => onPress(sub)}
     >
       <View style={[styles.subDot, { backgroundColor: sub.color }]} />
-
       <View style={styles.subInfo}>
         <Text style={styles.subName}>{sub.name}</Text>
-        <Text style={styles.subMeta}>
-          {sub.frequency} · Due {sub.dueDate}
-        </Text>
+        <Text style={styles.subMeta}>{sub.frequency} · Due {sub.dueDate}</Text>
       </View>
-
       <View style={styles.subRight}>
         <Text style={styles.subAmount}>{fmt(sub.amount)}</Text>
         <Toggle value={active} onChange={(val) => onToggle(sub.id, val)} />
@@ -572,8 +614,8 @@ function SubRow({
 
 function SubscriptionsScreenInner() {
   const insets = useSafeAreaInsets();
-  const subs              = useSubscriptionStore((s) => s.subscriptions);
-  const addSubscription   = useSubscriptionStore((s) => s.addSubscription);
+  const subs               = useSubscriptionStore((s) => s.subscriptions);
+  const addSubscription    = useSubscriptionStore((s) => s.addSubscription);
   const deleteSubscription = useSubscriptionStore((s) => s.deleteSubscription);
   const updateSubscription = useSubscriptionStore((s) => s.updateSubscription);
 
@@ -584,23 +626,6 @@ function SubscriptionsScreenInner() {
     updateSubscription(id, { status: val ? 'active' : 'paused' });
   };
 
-  const handleAdd = (sub: Omit<Subscription, 'id'>) => {
-    addSubscription(sub);
-  };
-
-  const handleDelete = (id: string) => {
-    deleteSubscription(id);
-  };
-
-  const handleEdit = (id: string, updates: Partial<Subscription>) => {
-    updateSubscription(id, updates);
-  };
-
-  const handleRowPress = (sub: Subscription) => {
-    setDetailSub(sub);
-  };
-
-  // Keep detailSub in sync when store updates (e.g. toggle from detail sheet)
   useEffect(() => {
     if (detailSub) {
       const updated = subs.find((s) => s.id === detailSub.id);
@@ -636,7 +661,7 @@ function SubscriptionsScreenInner() {
                 key={sub.id}
                 sub={sub}
                 onToggle={handleToggle}
-                onPress={handleRowPress}
+                onPress={setDetailSub}
                 isLast={idx === subs.length - 1}
               />
             ))}
@@ -655,20 +680,79 @@ function SubscriptionsScreenInner() {
       <AddSubSheet
         visible={addVisible}
         onClose={() => setAddVisible(false)}
-        onAdd={handleAdd}
+        onAdd={(sub) => addSubscription(sub)}
       />
-
       <SubDetailSheet
         sub={detailSub}
         visible={detailSub !== null}
         onClose={() => setDetailSub(null)}
-        onDelete={handleDelete}
+        onDelete={(id) => deleteSubscription(id)}
         onToggle={handleToggle}
-        onEdit={handleEdit}
+        onEdit={(id, updates) => updateSubscription(id, updates)}
       />
     </View>
   );
 }
+
+// ─── Date picker styles ───────────────────────────────────────────────────────
+
+const dp = StyleSheet.create({
+  wrap: {
+    gap: 10,
+  },
+  nav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  navBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: S.bgPage,
+    borderWidth: 1,
+    borderColor: S.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: S.text,
+    letterSpacing: -0.2,
+  },
+  strip: {
+    gap: 6,
+  },
+  chip: {
+    width: 36,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: S.border,
+    backgroundColor: S.bgPage,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipActive: {
+    backgroundColor: S.orange,
+    borderColor: S.orange,
+  },
+  chipToday: {
+    borderColor: S.orange,
+  },
+  chipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: S.textSub,
+  },
+  chipTextActive: {
+    color: '#FFFFFF',
+  },
+  chipTextToday: {
+    color: S.orange,
+  },
+});
 
 // ─── Shared sheet styles ──────────────────────────────────────────────────────
 
@@ -677,8 +761,9 @@ const sh = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
   },
-  kvWrap: {
-    width: '100%',
+  scrollContent: {
+    gap: 16,
+    paddingBottom: 4,
   },
   sheet: {
     backgroundColor: S.bgSurface,
@@ -686,19 +771,15 @@ const sh = StyleSheet.create({
     borderTopRightRadius: 32,
     paddingHorizontal: 20,
     paddingTop: 10,
-    maxHeight: '92%',
     gap: 12,
+    maxHeight: '90%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -6 },
     shadowOpacity: 0.1,
     shadowRadius: 24,
     elevation: 28,
   },
-  scrollContent: {
-    gap: 12,
-    paddingBottom: 4,
-  },
-  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
+  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -4 },
   handle: {
     width: 36,
     height: 4,
@@ -731,13 +812,15 @@ const sh = StyleSheet.create({
     color: S.textSub,
     fontWeight: '600',
   },
+  field: {
+    gap: 8,
+  },
   fieldLabel: {
     fontSize: 9,
     fontWeight: '700',
     letterSpacing: 1.5,
     color: S.textMuted,
     textTransform: 'uppercase',
-    marginBottom: -4,
   },
   input: {
     backgroundColor: S.bgPage,
@@ -805,7 +888,6 @@ const sh = StyleSheet.create({
     borderRadius: 999,
     paddingVertical: 16,
     alignItems: 'center',
-    marginTop: 4,
   },
   ctaDisabled: {
     backgroundColor: S.border,
@@ -819,77 +901,6 @@ const sh = StyleSheet.create({
   ctaTextDisabled: {
     color: S.textMuted,
   },
-});
-
-// ─── Calendar styles ──────────────────────────────────────────────────────────
-
-const CAL_CELL = Math.floor((Dimensions.get('window').width - 40 - 40) / 7);
-
-const cal = StyleSheet.create({
-  wrap: {
-    backgroundColor: S.bgPage,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: S.border,
-    paddingVertical: 12,
-    paddingHorizontal: 8,
-  },
-  nav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-    paddingHorizontal: 4,
-  },
-  navBtn: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navArrow: {
-    fontSize: 22,
-    color: S.textSub,
-    fontWeight: '300',
-    lineHeight: 26,
-  },
-  monthLabel: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: S.text,
-    letterSpacing: -0.2,
-  },
-  row: {
-    flexDirection: 'row',
-  },
-  cell: {
-    width: CAL_CELL,
-    height: CAL_CELL,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dayHeader: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: S.textMuted,
-    letterSpacing: 0.3,
-  },
-  dayWrap: {
-    width: CAL_CELL - 4,
-    height: CAL_CELL - 4,
-    borderRadius: (CAL_CELL - 4) / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  daySelected: { backgroundColor: S.orange },
-  dayToday: { backgroundColor: S.orangeSoft },
-  dayText: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: S.text,
-  },
-  dayTextSelected: { color: '#FFFFFF', fontWeight: '700' },
-  dayTextToday: { color: S.orange, fontWeight: '700' },
 });
 
 // ─── Detail sheet styles ──────────────────────────────────────────────────────
@@ -974,7 +985,6 @@ const det = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#FCA5A5',
     backgroundColor: '#FEF2F2',
-    marginTop: 4,
   },
   deleteBtnText: {
     fontSize: 15,
@@ -983,7 +993,8 @@ const det = StyleSheet.create({
   },
   cancelEditBtn: {
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 10,
+    marginTop: -8,
   },
   cancelEditText: {
     fontSize: 14,
@@ -995,10 +1006,7 @@ const det = StyleSheet.create({
 // ─── Main styles ──────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: S.bgPage,
-  },
+  root: { flex: 1, backgroundColor: S.bgPage },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1007,68 +1015,19 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 12,
   },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: S.text,
-    letterSpacing: -0.5,
-  },
-  content: {
-    paddingHorizontal: 20,
-    gap: 10,
-  },
+  headerTitle: { fontSize: 24, fontWeight: '700', color: S.text, letterSpacing: -0.5 },
+  content: { paddingHorizontal: 20, gap: 10 },
 
-  // ── Hero ──────────────────────────────────────────────────────────────────
-  heroCard: {
-    backgroundColor: S.bgDark,
-    borderRadius: S.radiusXl,
-    padding: 22,
-    gap: 12,
-  },
-  heroLabel: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: 'rgba(255,255,255,0.45)',
-  },
-  heroAmount: {
-    fontSize: 46,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -2,
-    lineHeight: 50,
-    marginTop: -4,
-  },
-  heroFooterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: -2,
-  },
-  heroPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  heroPillMuted: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
-  heroPillText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.7)',
-  },
-  heroPillTextMuted: {
-    color: 'rgba(255,255,255,0.4)',
-  },
-  heroYearly: {
-    marginLeft: 'auto',
-    fontSize: 13,
-    fontWeight: '500',
-    color: S.textOnDarkSub,
-  },
+  heroCard: { backgroundColor: S.bgDark, borderRadius: S.radiusXl, padding: 22, gap: 12 },
+  heroLabel: { fontSize: 13, fontWeight: '500', color: 'rgba(255,255,255,0.45)' },
+  heroAmount: { fontSize: 46, fontWeight: '800', color: '#FFFFFF', letterSpacing: -2, lineHeight: 50, marginTop: -4 },
+  heroFooterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: -2 },
+  heroPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.1)' },
+  heroPillMuted: { backgroundColor: 'rgba(255,255,255,0.06)' },
+  heroPillText: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.7)' },
+  heroPillTextMuted: { color: 'rgba(255,255,255,0.4)' },
+  heroYearly: { marginLeft: 'auto', fontSize: 13, fontWeight: '500', color: S.textOnDarkSub },
 
-  // ── Insight ────────────────────────────────────────────────────────────────
   insightCard: {
     backgroundColor: S.bgSurface,
     borderRadius: S.radiusLg,
@@ -1078,96 +1037,24 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     gap: 4,
   },
-  insightLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: S.text,
-    lineHeight: 21,
-  },
-  insightBody: {
-    fontSize: 13,
-    fontWeight: '400',
-    color: S.textSub,
-    lineHeight: 19,
-  },
+  insightLabel: { fontSize: 14, fontWeight: '600', color: S.text, lineHeight: 21 },
+  insightBody: { fontSize: 13, fontWeight: '400', color: S.textSub, lineHeight: 19 },
 
-  // ── Section header ────────────────────────────────────────────────────────
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: S.text,
-    letterSpacing: -0.3,
-  },
-  addBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: S.orange,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
+  sectionTitle: { fontSize: 17, fontWeight: '700', color: S.text, letterSpacing: -0.3 },
+  addBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: S.orange, alignItems: 'center', justifyContent: 'center' },
 
-  // ── Sub list ──────────────────────────────────────────────────────────────
-  subList: {
-    backgroundColor: S.bgSurface,
-    borderRadius: S.radiusLg,
-    overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: S.border,
-  },
-  subRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 15,
-    gap: 12,
-  },
-  subRowBorder: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: S.border,
-  },
-  subRowPaused: {
-    opacity: 0.4,
-  },
-  subDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    flexShrink: 0,
-  },
-  subInfo: {
-    flex: 1,
-    gap: 3,
-  },
-  subName: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: S.text,
-    letterSpacing: -0.1,
-  },
-  subMeta: {
-    fontSize: 12,
-    color: S.textSub,
-    fontWeight: '400',
-  },
-  subRight: {
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  subAmount: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: S.text,
-    letterSpacing: -0.3,
-  },
+  subList: { backgroundColor: S.bgSurface, borderRadius: S.radiusLg, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: S.border },
+  subRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 15, gap: 12 },
+  subRowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: S.border },
+  subRowPaused: { opacity: 0.4 },
+  subDot: { width: 8, height: 8, borderRadius: 4, flexShrink: 0 },
+  subInfo: { flex: 1, gap: 3 },
+  subName: { fontSize: 15, fontWeight: '600', color: S.text, letterSpacing: -0.1 },
+  subMeta: { fontSize: 12, color: S.textSub, fontWeight: '400' },
+  subRight: { alignItems: 'flex-end', gap: 8 },
+  subAmount: { fontSize: 15, fontWeight: '700', color: S.text, letterSpacing: -0.3 },
 
-  // ── Add subscription card ─────────────────────────────────────────────────
   addSubCard: {
     borderRadius: S.radiusXl,
     minHeight: 80,
@@ -1180,19 +1067,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
-  addSubCardLabel: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: S.textMuted,
-  },
+  addSubCardLabel: { fontSize: 15, fontWeight: '600', color: S.textMuted },
 
-  // ── Toggle ────────────────────────────────────────────────────────────────
-  track: {
-    width: TRACK_W,
-    height: TRACK_H,
-    borderRadius: TRACK_H / 2,
-    justifyContent: 'center',
-  },
+  track: { width: TRACK_W, height: TRACK_H, borderRadius: TRACK_H / 2, justifyContent: 'center' },
   thumb: {
     width: THUMB_SIZE,
     height: THUMB_SIZE,

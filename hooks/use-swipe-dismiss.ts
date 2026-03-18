@@ -22,7 +22,7 @@ export function useSwipeDismiss(onDismiss: () => void) {
       },
       onPanResponderRelease: (_, gs) => {
         if (gs.dy > 100 || gs.vy > 0.4) {
-          translateY.setValue(0); // reset so next open starts at correct position
+          translateY.setValue(0);
           ref.current();
         } else {
           Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start();
