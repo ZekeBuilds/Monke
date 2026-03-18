@@ -44,3 +44,11 @@ app-example
 /android
 
 .claude
+# Added by Claude repo-hygiene hook
+.claude/
+CLAUDE.md
+memory/
+_temp/
+_local/
+.env
+.env.*
