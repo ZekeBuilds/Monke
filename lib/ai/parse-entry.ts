@@ -3,7 +3,7 @@
  *
  * Flow:
  *   Tier 1 (local dict)  → free, <1ms,  ~50-60% coverage
- *   Tier 2 (cache/fuzzy) → free, <50ms, ~20-30% coverage  [stub]
+ *   Tier 2 (cache/fuzzy) → free, <50ms, ~20-30% coverage
  *   Tier 3 (AI)          → ~₱0.001/call, ~1-2s, remaining coverage
  *
  * Returns an array because one input can contain multiple entries
@@ -14,6 +14,7 @@
  */
 
 import { parseWithTier1, splitEntries } from '@/lib/parsers/tier1-local';
+import { parseWithTier2, setCachedEntry } from '@/lib/parsers/tier2-cache';
 import { parseWithTier3 } from '@/lib/parsers/tier3-ai';
 import { getDefaultAccount, getAllAccounts } from '@/lib/storage/accounts';
 import type { ParsedEntry, Account } from '@/types';
@@ -112,7 +113,23 @@ export async function parseEntry(
     });
   }
 
-  // ── Pass 2: At least one part missed Tier 1 — send full input to AI ──────
+  // ── Pass 2: Try Tier 2 (fuzzy + personal cache) for each unresolved part ──
+  const tier2Results: (ParsedEntry | null)[] = await Promise.all(
+    parts.map(async (part, i) => {
+      if (tier1Results[i]) return null; // already resolved
+      const accountMatch      = resolveAccountFromText(part, accounts);
+      const resolvedAccountId = accountMatch?.accountId ?? defaultAccountId;
+      const textForParsing    = accountMatch?.strippedText ?? part;
+      return parseWithTier2(textForParsing, resolvedAccountId);
+    })
+  );
+
+  const allResolvedByTier2 = parts.every((_, i) => tier1Results[i] || tier2Results[i]);
+  if (allResolvedByTier2) {
+    return parts.map((_, i) => (tier1Results[i] ?? tier2Results[i])!);
+  }
+
+  // ── Pass 3: At least one part missed Tier 1+2 — send full input to AI ────
   // Account detection on the full raw input (best-effort for the default)
   const fullAccountMatch  = resolveAccountFromText(input, accounts);
   const resolvedAccountId = fullAccountMatch?.accountId ?? defaultAccountId;
@@ -126,13 +143,17 @@ export async function parseEntry(
   const tier3 = await parseWithTier3(inputForAI, resolvedAccountId);
 
   if (tier3 && tier3.length > 0) {
-    // Merge: keep Tier 1 results for parts that matched, use AI for the rest
-    // Simple strategy: if AI returned same count as parts, merge by index.
-    // Otherwise just use the AI results (it may have split differently).
+    // Merge: keep Tier 1/2 results for parts that matched, use AI for the rest
     const merged = tier3.length === parts.length
-      ? parts.map((_, i) => tier1Results[i] ?? tier3[i])
+      ? parts.map((_, i) => tier1Results[i] ?? tier2Results[i] ?? tier3[i])
       : tier3;
     aiCache.set(cacheKey, merged);
+    // Cache AI results back to Tier 2 personal cache for future reuse
+    for (const entry of merged) {
+      if (entry.parseTier === 3 && entry.confidence > 0) {
+        setCachedEntry(inputForAI.toLowerCase().trim(), entry);
+      }
+    }
     return merged;
   }
 

@@ -1,17 +1,19 @@
 {
   "expo": {
-    "name": "Fourplay",
-    "slug": "Fourplay",
+    "name": "Monke",
+    "slug": "monke",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "fourplay",
+    "scheme": "monke",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.fourpixel.monke"
     },
     "android": {
+      "package": "com.fourpixel.monke",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

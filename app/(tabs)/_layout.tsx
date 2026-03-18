@@ -11,8 +11,6 @@ export default function TabLayout() {
       <Tabs.Screen name="accounts" />
       <Tabs.Screen name="subscriptions" />
       <Tabs.Screen name="insights" />
-      {/* Hidden screens — accessible via router.push but not in tab bar */}
-      <Tabs.Screen name="explore" options={{ href: null }} />
     </Tabs>
   );
 }
