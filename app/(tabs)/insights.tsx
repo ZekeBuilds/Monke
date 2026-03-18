@@ -1,4 +1,4 @@
-import React, { useRef, useState, useMemo } from 'react';
+import React, { useRef, useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   Animated,
 } from 'react-native';
 import { useSwipeDismiss } from '@/hooks/use-swipe-dismiss';
+import { useFocusEffect } from '@react-navigation/native';
 import { BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +21,7 @@ import { S } from '@/constants/theme';
 import { getCategoryColor } from '@/constants/categories';
 import { useTransactionStore } from '@/stores/transaction-store';
 import { usePro } from '@/hooks/use-pro';
+import { getInsights, buildInsightsHash, type AIInsightsResult } from '@/lib/ai/insights';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -109,7 +111,7 @@ function useInsightsData(period: Period): InsightsData {
 
 const fmt = (n: number) => '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 0 });
 
-// ─── AI Personality (generated from data) ─────────────────────────────────────
+// ─── Fallback personality (shown while AI loads or on error) ──────────────────
 
 const PERSONALITY_TYPES: Record<string, string> = {
   'Food & Dining': 'The Foodie',
@@ -123,87 +125,27 @@ const PERSONALITY_TYPES: Record<string, string> = {
   'Health':        'The Wellness Warrior',
 };
 
-function generatePersonality(data: InsightsData, period: Period): { title: string; analysis: string } {
+function fallbackPersonality(data: InsightsData, period: Period): AIInsightsResult {
   if (data.breakdown.length === 0) {
-    return { title: 'No data yet', analysis: 'Log some expenses this period and your spending personality will appear here.' };
+    return {
+      personality: { title: 'No data yet', analysis: 'Log some expenses this period and your spending personality will appear here.' },
+      tips: ['Start logging your expenses and Monke AI will give you personalized tips here.'],
+    };
   }
-
-  const top = data.breakdown[0];
-  const p   = period.toLowerCase();
+  const top   = data.breakdown[0];
+  const p     = period.toLowerCase();
   const title = PERSONALITY_TYPES[top.category] ?? 'The Balanced Spender';
-  const lines: string[] = [];
-
-  // Opening
-  if (top.pct >= 50) {
-    lines.push(`Based on your spending this ${p}, you're ${title}. ${top.category} dominates your budget at ${top.pct}% — that's more than half of everything you spent.`);
-  } else if (top.pct >= 35) {
-    lines.push(`Based on your spending this ${p}, you're ${title}. ${top.category} leads your budget by a wide margin, taking up ${top.pct}% of your total.`);
-  } else {
-    const second = data.breakdown[1];
-    lines.push(`Based on your spending this ${p}, you're ${title}. ${top.category} leads at ${top.pct}%${second ? `, followed by ${second.category} at ${second.pct}%` : ''}.`);
-  }
-
-  // Context line
-  if (data.vsLast > 20) {
-    lines.push(`Your spending is up ${data.vsLast}% from last ${p} — worth reviewing if this aligns with where you want to be.`);
-  } else if (data.vsLast < -15) {
-    lines.push(`You've pulled back ${Math.abs(data.vsLast)}% from last ${p}. That kind of discipline compounds over time.`);
-  } else if (data.breakdown.length >= 2) {
-    const combined = data.breakdown[0].pct + data.breakdown[1].pct;
-    lines.push(`Your top two categories account for ${combined}% of your spending — consider if that balance feels intentional.`);
-  }
-
-  // Closing nudge
-  if (data.avgDay > 0 && period !== 'Year') {
-    lines.push(`At ${fmt(data.avgDay)} per day, small daily choices are driving most of your numbers.`);
-  }
-
-  return { title, analysis: lines.join(' ') };
-}
-
-// ─── AI Tips (prescriptive) ───────────────────────────────────────────────────
-
-function generateTips(data: InsightsData, period: Period): string[] {
-  if (data.transactions === 0) return ['Start logging your expenses and I\'ll give you personalized tips here.'];
-  const p   = period.toLowerCase();
-  const out: string[] = [];
-
-  // Spending trend tip
-  if (data.vsLast > 25) {
-    out.push(`Your spending is up ${data.vsLast}% vs last ${p}. Try to identify one category you can cut back on for the rest of the period.`);
-  } else if (data.vsLast < -20) {
-    out.push(`You spent ${Math.abs(data.vsLast)}% less than last ${p}. Keep it up — consistency compounds.`);
-  }
-
-  // Top category tip
-  if (data.breakdown[0]) {
-    const top = data.breakdown[0];
-    if (top.pct >= 45) {
-      out.push(`Limit your ${top.category} spending — it's ${top.pct}% of your budget. Set a daily cap and stick to it.`);
-    } else if (top.pct >= 30) {
-      out.push(`${top.category} is your biggest spend at ${top.pct}%. Consider if that matches your priorities this ${p}.`);
-    }
-  }
-
-  // Two-category concentration
-  if (data.breakdown.length >= 2) {
-    const combined = data.breakdown[0].pct + data.breakdown[1].pct;
-    if (combined >= 65) {
-      out.push(`${data.breakdown[0].category} and ${data.breakdown[1].category} together account for ${combined}% of your spending. Diversifying your budget could give you more financial flexibility.`);
-    }
-  }
-
-  // Daily average tip
-  if (data.avgDay > 0 && period === 'Month') {
-    out.push(`At ${fmt(data.avgDay)}/day, small daily decisions are driving most of your numbers. Even cutting ${fmt(Math.round(data.avgDay * 0.15))}/day saves you ${fmt(Math.round(data.avgDay * 0.15 * 30))} a month.`);
-  }
-
-  // Fallback
-  if (out.length === 0) {
-    out.push(`Your spending looks controlled this ${p}. Keep logging consistently to build a clearer financial picture.`);
-  }
-
-  return out.slice(0, 3);
+  const analysis = top.pct >= 50
+    ? `${top.category} eats up ${top.pct}% of everything you spent this ${p} — it's clearly where your money goes.`
+    : `${top.category} leads at ${top.pct}% this ${p}${data.breakdown[1] ? `, followed by ${data.breakdown[1].category} at ${data.breakdown[1].pct}%` : ''}.`;
+  const tips = [
+    data.vsLast > 20
+      ? `Spending is up ${data.vsLast}% from last ${p} — find one category to trim.`
+      : data.vsLast < -15
+        ? `Down ${Math.abs(data.vsLast)}% from last ${p}. That discipline adds up.`
+        : `Keep logging consistently to get sharper AI insights each ${p}.`,
+  ];
+  return { personality: { title, analysis }, tips };
 }
 
 // ─── Trend Chart ──────────────────────────────────────────────────────────────
@@ -462,9 +404,38 @@ export default function InsightsScreen() {
   const { isPro } = usePro();
   const [period, setPeriod] = useState<Period>('Week');
   const [shareOpen, setShareOpen] = useState(false);
-  const data        = useInsightsData(period);
-  const personality = useMemo(() => generatePersonality(data, period), [data, period]);
-  const aiTips      = useMemo(() => generateTips(data, period), [data, period]);
+  const data = useInsightsData(period);
+
+  // AI insights — fetched on focus, cached by data hash
+  const [aiResult,   setAiResult]   = useState<AIInsightsResult | null>(null);
+  const [aiLoading,  setAiLoading]  = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      // Only attempt AI if there's actual data
+      if (data.transactions === 0) {
+        setAiResult(fallbackPersonality(data, period));
+        return;
+      }
+
+      let cancelled = false;
+      setAiLoading(true);
+
+      getInsights(period, data.total, data.vsLast, data.avgDay, data.transactions, data.breakdown)
+        .then((result) => { if (!cancelled) { setAiResult(result); } })
+        .catch(() => { if (!cancelled) { setAiResult(fallbackPersonality(data, period)); } })
+        .finally(() => { if (!cancelled) setAiLoading(false); });
+
+      return () => { cancelled = true; };
+    }, [period, data.total, data.transactions, data.vsLast,
+        // stable breakdown key so we don't re-run on reference change
+        data.breakdown.map((b) => `${b.category}:${b.amount}`).join('|')]),
+  );
+
+  // Use AI result if available, fallback while loading
+  const displayInsights = aiResult ?? fallbackPersonality(data, period);
+  const personality = displayInsights.personality;
+  const aiTips      = displayInsights.tips;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -531,10 +502,10 @@ export default function InsightsScreen() {
               </View>
             )}
 
-            <SectionHeader title="Spending Personality" />
+            <SectionHeader title="Spending Personality" sub={aiLoading ? 'Generating...' : undefined} />
             <PersonalityCard title={personality.title} analysis={personality.analysis} />
 
-            <SectionHeader title="AI Tips" sub="What to do" />
+            <SectionHeader title="AI Tips" sub={aiLoading ? 'Generating...' : 'What to do'} />
             <AITipsCard tips={aiTips} />
           </>
         ) : (
@@ -592,6 +563,7 @@ export default function InsightsScreen() {
             <ProBlurGate>
               <AITipsCard tips={aiTips} />
             </ProBlurGate>
+
           </>
         )}
 
