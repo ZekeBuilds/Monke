@@ -4,6 +4,8 @@ import { StatusBar } from "expo-status-bar";
 import "react-native-reanimated";
 import * as SplashScreen from "expo-splash-screen";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
+import { ClerkProvider } from "@clerk/clerk-expo";
+import { tokenCache } from "@/lib/auth/token-cache";
 import { useUserStore } from "@/stores/user-store";
 import { configureNotificationHandler } from "@/lib/notifications/permissions";
 
@@ -55,39 +57,44 @@ export default function RootLayout() {
   }, [hydrated, mounted, hasCompletedOnboarding, segments]);
 
   return (
-    <ConvexProvider client={convex}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="modal"
-          options={{
-            presentation: "transparentModal",
-            headerShown: false,
-            animation: "none",
-          }}
-        />
-        <Stack.Screen
-          name="settings"
-          options={{ headerShown: false, animation: "slide_from_right" }}
-        />
-        <Stack.Screen
-          name="onboarding"
-          options={{ headerShown: false, animation: "fade" }}
-        />
-        <Stack.Screen
-          name="history"
-          options={{ headerShown: false, animation: "slide_from_right" }}
-        />
-        <Stack.Screen
-          name="pro"
-          options={{ presentation: "modal", headerShown: false }}
-        />
-        <Stack.Screen
-          name="ai-chat"
-          options={{ headerShown: false, animation: "slide_from_right" }}
-        />
-      </Stack>
-      <StatusBar style="dark" />
-    </ConvexProvider>
+    <ClerkProvider
+      publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!}
+      tokenCache={tokenCache}
+    >
+      <ConvexProvider client={convex}>
+        <Stack>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen
+            name="modal"
+            options={{
+              presentation: "transparentModal",
+              headerShown: false,
+              animation: "none",
+            }}
+          />
+          <Stack.Screen
+            name="settings"
+            options={{ headerShown: false, animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="onboarding"
+            options={{ headerShown: false, animation: "fade" }}
+          />
+          <Stack.Screen
+            name="history"
+            options={{ headerShown: false, animation: "slide_from_right" }}
+          />
+          <Stack.Screen
+            name="pro"
+            options={{ presentation: "modal", headerShown: false }}
+          />
+          <Stack.Screen
+            name="ai-chat"
+            options={{ headerShown: false, animation: "slide_from_right" }}
+          />
+        </Stack>
+        <StatusBar style="dark" />
+      </ConvexProvider>
+    </ClerkProvider>
   );
 }
