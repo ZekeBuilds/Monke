@@ -4,8 +4,6 @@ import { StatusBar } from "expo-status-bar";
 import "react-native-reanimated";
 import * as SplashScreen from "expo-splash-screen";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
-import { ClerkProvider } from "@clerk/clerk-expo";
-import { tokenCache } from "@/lib/auth/token-cache";
 import { useUserStore } from "@/stores/user-store";
 import { configureNotificationHandler } from "@/lib/notifications/permissions";
 
@@ -57,12 +55,8 @@ export default function RootLayout() {
   }, [hydrated, mounted, hasCompletedOnboarding, segments]);
 
   return (
-    <ClerkProvider
-      publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!}
-      tokenCache={tokenCache}
-    >
-      <ConvexProvider client={convex}>
-        <Stack>
+    <ConvexProvider client={convex}>
+      <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen
             name="modal"
@@ -95,6 +89,5 @@ export default function RootLayout() {
         </Stack>
         <StatusBar style="dark" />
       </ConvexProvider>
-    </ClerkProvider>
   );
 }

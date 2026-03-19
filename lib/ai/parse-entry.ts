@@ -129,6 +129,17 @@ export async function parseEntry(
     return parts.map((_, i) => (tier1Results[i] ?? tier2Results[i])!);
   }
 
+  // ── Gibberish guard: skip AI if unresolved text has no vowels ────────────
+  // e.g. "pwr 1", "qop 189", "asd 10" — clearly not a merchant, AI will hallucinate
+  const unresolvedText = unmatchedParts.join(' ').replace(/₱?[\d,]+(?:\.\d{1,2})?k?/gi, '').trim();
+  if (unresolvedText.length > 0 && !/[aeiou]/i.test(unresolvedText)) {
+    return parts.map((part, i) => {
+      if (tier1Results[i]) return tier1Results[i]!;
+      const accountMatch = resolveAccountFromText(part, accounts);
+      return buildPendingEntry(part, accountMatch?.accountId ?? defaultAccountId);
+    });
+  }
+
   // ── Pass 3: At least one part missed Tier 1+2 — send full input to AI ────
   // Account detection on the full raw input (best-effort for the default)
   const fullAccountMatch  = resolveAccountFromText(input, accounts);
