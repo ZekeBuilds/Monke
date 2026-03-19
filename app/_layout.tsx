@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react';
-import { Stack, useRouter, useSegments } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import 'react-native-reanimated';
-import * as SplashScreen from 'expo-splash-screen';
-import { useUserStore } from '@/stores/user-store';
-import { configureNotificationHandler } from '@/lib/notifications/permissions';
+import { useEffect, useState } from "react";
+import { Stack, useRouter, useSegments } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import "react-native-reanimated";
+import * as SplashScreen from "expo-splash-screen";
+import { ConvexProvider, ConvexReactClient } from "convex/react";
+import { useUserStore } from "@/stores/user-store";
+import { configureNotificationHandler } from "@/lib/notifications/permissions";
+
+const convex = new ConvexReactClient(process.env.EXPO_PUBLIC_CONVEX_URL!);
 
 SplashScreen.preventAutoHideAsync();
 configureNotificationHandler();
 
 export const unstable_settings = {
-  anchor: '(tabs)',
+  anchor: "(tabs)",
 };
 
 export default function RootLayout() {
@@ -45,42 +48,46 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!hydrated || !mounted) return; // wait for storage + navigator to mount
-    const inOnboarding = segments[0] === 'onboarding';
+    const inOnboarding = segments[0] === "onboarding";
     if (!hasCompletedOnboarding && !inOnboarding) {
-      router.replace('/onboarding');
+      router.replace("/onboarding");
     }
   }, [hydrated, mounted, hasCompletedOnboarding, segments]);
 
   return (
-    <>
+    <ConvexProvider client={convex}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
           name="modal"
-          options={{ presentation: 'transparentModal', headerShown: false, animation: 'none' }}
+          options={{
+            presentation: "transparentModal",
+            headerShown: false,
+            animation: "none",
+          }}
         />
         <Stack.Screen
           name="settings"
-          options={{ headerShown: false, animation: 'slide_from_right' }}
+          options={{ headerShown: false, animation: "slide_from_right" }}
         />
         <Stack.Screen
           name="onboarding"
-          options={{ headerShown: false, animation: 'fade' }}
+          options={{ headerShown: false, animation: "fade" }}
         />
         <Stack.Screen
           name="history"
-          options={{ headerShown: false, animation: 'slide_from_right' }}
+          options={{ headerShown: false, animation: "slide_from_right" }}
         />
         <Stack.Screen
           name="pro"
-          options={{ presentation: 'modal', headerShown: false }}
+          options={{ presentation: "modal", headerShown: false }}
         />
         <Stack.Screen
           name="ai-chat"
-          options={{ headerShown: false, animation: 'slide_from_right' }}
+          options={{ headerShown: false, animation: "slide_from_right" }}
         />
       </Stack>
       <StatusBar style="dark" />
-    </>
+    </ConvexProvider>
   );
 }

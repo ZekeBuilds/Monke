@@ -18,6 +18,7 @@
     "@react-navigation/elements": "^2.6.3",
     "@react-navigation/native": "^7.1.8",
     "@tybys/wasm-util": "^0.10.1",
+    "convex": "^1.33.1",
     "dayjs": "^1.11.20",
     "expo": "~54.0.33",
     "expo-audio": "~1.1.1",
