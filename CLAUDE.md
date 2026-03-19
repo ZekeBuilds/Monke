@@ -21,35 +21,36 @@ Auth is optional — only needed when a user upgrades to Pro (for purchase verif
 
 ## Tech Stack
 
-| Layer | Tool | Notes |
-|---|---|---|
-| Framework | Expo SDK 54 + React Native 0.81.5 | New Architecture enabled |
-| Routing | Expo Router v6 | File-based, typed routes |
-| Language | TypeScript | Strict mode |
-| Styling | StyleSheet (current) → NativeWind v4 later | Tailwind for RN |
-| State | Zustand | To be installed |
-| Primary storage | react-native-mmkv | Fast key-value — main data store for all local users |
-| Sync backend | Convex | Only for Pro/signed-in users — real-time DB + Actions |
-| Auth | Clerk | Optional — only triggered on Pro upgrade or sync request |
-| AI (dev) | Google Gemini Flash | Free tier, zero cost during development |
-| AI (prod parsing) | GPT-4o mini | Fast, cheap, structured extraction |
-| AI (complex) | Claude (Anthropic SDK) | Conversational assistant, personality analysis |
-| AI wrapper | Model-agnostic service layer | Swap providers without touching app code |
-| Subscriptions | RevenueCat SDK | To be installed — handles iOS + Android billing |
-| Animations | react-native-reanimated v4 | Already installed |
-| Gestures | react-native-gesture-handler | Already installed |
-| Receipt scan | expo-camera | Already installed |
-| Voice input | expo-audio | Already installed |
-| Fuzzy matching | fuse.js | To be installed |
-| Date utilities | dayjs | To be installed |
-| Icons | @expo/vector-icons | Already installed |
-| iOS Widget | react-native-widgetkit + App Groups | Requires EAS dev build |
+| Layer             | Tool                                       | Notes                                                                                  |
+| ----------------- | ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| Framework         | Expo SDK 54 + React Native 0.81.5          | New Architecture enabled                                                               |
+| Routing           | Expo Router v6                             | File-based, typed routes                                                               |
+| Language          | TypeScript                                 | Strict mode                                                                            |
+| Styling           | StyleSheet (current) → NativeWind v4 later | Tailwind for RN                                                                        |
+| State             | Zustand                                    | Installed                                                                              |
+| Primary storage   | react-native-mmkv                          | Fast key-value — main data store for all local users                                   |
+| Sync backend      | Convex                                     | Installed + configured — Pro/signed-in users only. Team: fourpixels, project: monke    |
+| Auth              | Clerk                                      | Installed + configured — ClerkProvider in \_layout.tsx, Google + Apple sign-in enabled |
+| AI (dev)          | Groq                                       | Current dev provider — API key set in Convex env vars                                  |
+| AI (prod parsing) | GPT-4o mini                                | Fast, cheap, structured extraction                                                     |
+| AI (complex)      | Claude (Anthropic SDK)                     | Conversational assistant, personality analysis                                         |
+| AI wrapper        | Model-agnostic service layer               | Swap providers without touching app code                                               |
+| Subscriptions     | RevenueCat SDK                             | To be installed — handles iOS + Android billing                                        |
+| Animations        | react-native-reanimated v4                 | Already installed                                                                      |
+| Gestures          | react-native-gesture-handler               | Already installed                                                                      |
+| Receipt scan      | expo-camera                                | Already installed                                                                      |
+| Voice input       | expo-audio                                 | Already installed                                                                      |
+| Fuzzy matching    | fuse.js                                    | To be installed                                                                        |
+| Date utilities    | dayjs                                      | To be installed                                                                        |
+| Icons             | @expo/vector-icons                         | Already installed                                                                      |
+| iOS Widget        | react-native-widgetkit + App Groups        | Requires EAS dev build                                                                 |
 
 ---
 
 ## Data Architecture
 
 ### Local-first flow (all users)
+
 ```
 User logs expense
     │
@@ -61,33 +62,26 @@ Convex sync (background, auto)
 ```
 
 ### Auth trigger points
+
 - User taps "Go Pro" → RevenueCat purchase → Clerk sign-in prompt → local data migrates to Convex
 - User taps "Sync across devices" in settings → same flow
 - No sign-in anywhere else in the app
 
 ---
 
-## Planned Packages to Install
+## Packages Status
 
 ```bash
-# State + Storage
-npm install zustand
-npx expo install react-native-mmkv
+# INSTALLED
+zustand, react-native-mmkv           # State + storage
+convex, @clerk/clerk-expo            # Backend + auth
+expo-secure-store                    # Clerk token storage
+fuse.js, dayjs                       # Utilities
 
-# Backend + Auth (Pro/sync only)
-npm install convex @clerk/clerk-expo
-
-# AI
-npm install @anthropic-ai/sdk openai @google/generative-ai
-
-# Subscriptions
-npx expo install react-native-purchases
-
-# Utilities
-npm install fuse.js dayjs
-
-# iOS Widget (requires EAS dev build)
-npm install react-native-widgetkit
+# STILL TO INSTALL
+npm install @anthropic-ai/sdk openai # AI SDKs (when needed)
+npx expo install react-native-purchases  # RevenueCat subscriptions
+npm install react-native-widgetkit   # iOS Widget (EAS build only)
 ```
 
 ---
@@ -207,68 +201,74 @@ Fourplay/
 Local users use MMKV with the same shape. Convex is the sync target, not the source of truth.
 
 ### `profiles`
-| Field | Type | Notes |
-|---|---|---|
-| clerkId | string | From Clerk auth (indexed) |
-| displayName | string | |
-| currency | string | Default 'PHP' |
-| paydayDay | number | Day of month |
-| paydayType | string | 'monthly' \| 'semi-monthly' \| 'custom' |
-| plan | string | 'free' \| 'pro' |
+
+| Field       | Type   | Notes                                   |
+| ----------- | ------ | --------------------------------------- |
+| clerkId     | string | From Clerk auth (indexed)               |
+| displayName | string |                                         |
+| currency    | string | Default 'PHP'                           |
+| paydayDay   | number | Day of month                            |
+| paydayType  | string | 'monthly' \| 'semi-monthly' \| 'custom' |
+| plan        | string | 'free' \| 'pro'                         |
 
 ### `accounts`
-| Field | Type | Notes |
-|---|---|---|
-| userId | Id\<'profiles'\> | |
-| name | string | 'GCash', 'BDO', 'Cash', etc. |
-| balance | number | User-set, decremented on spend |
-| color | string | Hex color |
-| isDefault | boolean | |
+
+| Field     | Type             | Notes                          |
+| --------- | ---------------- | ------------------------------ |
+| userId    | Id\<'profiles'\> |                                |
+| name      | string           | 'GCash', 'BDO', 'Cash', etc.   |
+| balance   | number           | User-set, decremented on spend |
+| color     | string           | Hex color                      |
+| isDefault | boolean          |                                |
 
 ### `transactions`
-| Field | Type | Notes |
-|---|---|---|
-| userId | Id\<'profiles'\> | |
-| rawText | string | Original user input, never mutated |
-| merchant | string | Parsed merchant name |
-| category | string | Parsed category |
-| amount | number | |
-| type | string | 'expense' \| 'income' |
-| accountId | Id\<'accounts'\> | |
-| date | number | Unix timestamp |
-| status | string | 'parsed' \| 'pending' |
-| parseTier | number | 1, 2, or 3 |
-| notes | string | Optional |
+
+| Field     | Type             | Notes                              |
+| --------- | ---------------- | ---------------------------------- |
+| userId    | Id\<'profiles'\> |                                    |
+| rawText   | string           | Original user input, never mutated |
+| merchant  | string           | Parsed merchant name               |
+| category  | string           | Parsed category                    |
+| amount    | number           |                                    |
+| type      | string           | 'expense' \| 'income'              |
+| accountId | Id\<'accounts'\> |                                    |
+| date      | number           | Unix timestamp                     |
+| status    | string           | 'parsed' \| 'pending'              |
+| parseTier | number           | 1, 2, or 3                         |
+| notes     | string           | Optional                           |
 
 ### `budgets`
-| Field | Type | Notes |
-|---|---|---|
-| userId | Id\<'profiles'\> | |
-| category | string | |
-| limitAmount | number | |
-| periodStart | number | Unix timestamp |
-| periodEnd | number | Unix timestamp |
+
+| Field       | Type             | Notes          |
+| ----------- | ---------------- | -------------- |
+| userId      | Id\<'profiles'\> |                |
+| category    | string           |                |
+| limitAmount | number           |                |
+| periodStart | number           | Unix timestamp |
+| periodEnd   | number           | Unix timestamp |
 
 ### `subscriptions`
-| Field | Type | Notes |
-|---|---|---|
-| userId | Id\<'profiles'\> | |
-| name | string | |
-| amount | number | |
-| frequency | string | 'monthly' \| 'weekly' \| 'yearly' |
-| nextDue | number | Unix timestamp |
-| status | string | 'active' \| 'paused' |
-| autoDetected | boolean | |
+
+| Field        | Type             | Notes                             |
+| ------------ | ---------------- | --------------------------------- |
+| userId       | Id\<'profiles'\> |                                   |
+| name         | string           |                                   |
+| amount       | number           |                                   |
+| frequency    | string           | 'monthly' \| 'weekly' \| 'yearly' |
+| nextDue      | number           | Unix timestamp                    |
+| status       | string           | 'active' \| 'paused'              |
+| autoDetected | boolean          |                                   |
 
 ### `merchantCache` (Global — benefits all users via Tier 2)
-| Field | Type | Notes |
-|---|---|---|
-| rawInput | string | Normalized, indexed |
+
+| Field         | Type   | Notes                    |
+| ------------- | ------ | ------------------------ |
+| rawInput      | string | Normalized, indexed      |
 | canonicalName | string | 'Jollibee', 'Grab', etc. |
-| category | string | |
-| priceMin | number | |
-| priceMax | number | |
-| hitCount | number | |
+| category      | string |                          |
+| priceMin      | number |                          |
+| priceMax      | number |                          |
+| hitCount      | number |                          |
 
 ---
 
@@ -316,6 +316,7 @@ A native Swift widget extension showing the user's **Safe to Spend** number and 
 **Data flow:** App writes to a shared App Group UserDefaults key after every log → widget reads on next refresh
 
 **Requirements:**
+
 - EAS dev build (not compatible with Expo Go)
 - App Groups entitlement in `app.json`
 - `react-native-widgetkit` or native Swift extension
@@ -327,33 +328,41 @@ A native Swift widget extension showing the user's **Safe to Spend** number and 
 ## Default Categories
 
 ```ts
-Food & Dining | Transport | Groceries | Coffee | Shopping | Bills |
-Health | Entertainment | Subscriptions | Other
+(Food & Dining) |
+  Transport |
+  Groceries |
+  Coffee |
+  Shopping |
+  Bills |
+  Health |
+  Entertainment |
+  Subscriptions |
+  Other;
 ```
 
 ---
 
 ## Free vs Pro Gates
 
-| Feature | Free | Pro |
-|---|---|---|
-| Expense logging (text) | ✓ | ✓ |
-| 30-day transaction history | ✓ | — |
-| Unlimited history | — | ✓ |
-| Single account | ✓ | — |
-| Multiple accounts | — | ✓ |
-| Basic monthly summary | ✓ | — |
-| AI weekly insights + shareable card | — | ✓ |
-| Subscriptions tracker | — | ✓ |
-| Per-category budget tracking | — | ✓ |
-| Receipt photo scanning | — | ✓ |
-| Voice logging | — | ✓ |
-| CSV export | — | ✓ |
-| Spending personality report | — | ✓ |
-| Conversational AI assistant | — | ✓ |
-| Cross-device sync | — | ✓ |
-| iOS home screen widget | — | ✓ |
-| Year-end Wrapped card | — | ✓ |
+| Feature                             | Free | Pro |
+| ----------------------------------- | ---- | --- |
+| Expense logging (text)              | ✓    | ✓   |
+| 30-day transaction history          | ✓    | —   |
+| Unlimited history                   | —    | ✓   |
+| Single account                      | ✓    | —   |
+| Multiple accounts                   | —    | ✓   |
+| Basic monthly summary               | ✓    | —   |
+| AI weekly insights + shareable card | —    | ✓   |
+| Subscriptions tracker               | —    | ✓   |
+| Per-category budget tracking        | —    | ✓   |
+| Receipt photo scanning              | —    | ✓   |
+| Voice logging                       | —    | ✓   |
+| CSV export                          | —    | ✓   |
+| Spending personality report         | —    | ✓   |
+| Conversational AI assistant         | —    | ✓   |
+| Cross-device sync                   | —    | ✓   |
+| iOS home screen widget              | —    | ✓   |
+| Year-end Wrapped card               | —    | ✓   |
 
 ---
 
@@ -361,20 +370,21 @@ Health | Entertainment | Subscriptions | Other
 
 Logic in `lib/notifications/triggers.ts`.
 
-| Trigger | Condition |
-|---|---|
-| Budget warning | Category reaches 80% of limit |
-| Subscription due | Day before next_due |
-| Weekly recap | Every Sunday morning |
-| Log nudge | No entry in 24h during typical active hours |
-| Payday reminder | Day after payday |
-| Unused sub | No usage logs for 4+ weeks |
+| Trigger          | Condition                                   |
+| ---------------- | ------------------------------------------- |
+| Budget warning   | Category reaches 80% of limit               |
+| Subscription due | Day before next_due                         |
+| Weekly recap     | Every Sunday morning                        |
+| Log nudge        | No entry in 24h during typical active hours |
+| Payday reminder  | Day after payday                            |
+| Unused sub       | No usage logs for 4+ weeks                  |
 
 ---
 
 ## Conventions & Rules
 
 ### File naming
+
 - **Screens:** kebab-case (`ai-chat.tsx`)
 - **Components:** kebab-case files, PascalCase exports
 - **Hooks:** `use-` prefix (`use-safe-to-spend.ts`)
@@ -382,21 +392,25 @@ Logic in `lib/notifications/triggers.ts`.
 - **Lib modules:** kebab-case
 
 ### State management
+
 - Zustand stores for global state — persisted to MMKV via `zustand/middleware`
 - Local `useState` for UI-only state
 - Convex `useQuery` only for Pro/signed-in users
 
 ### AI calls
+
 - Never call AI providers directly from components
 - Always go through `lib/ai/index.ts`
 - All AI calls server-side via Convex Actions (API keys never in app bundle)
 
 ### Offline-first
+
 - MMKV is always available — never block on network
 - Optimistic-update Zustand store first
 - Convex syncs in background for Pro users
 
 ### Security
+
 - API keys live only in Convex Action env vars
 - RevenueCat handles all billing
 - Convex queries check `ctx.auth` for Pro/sync users
@@ -416,33 +430,36 @@ eas build --profile development  # Dev build (widget, voice STT)
 
 ## Environment Variables
 
-`.env.local` (never commit):
+`.env.local` (never commit — each dev has their own copy):
+
 ```env
-EXPO_PUBLIC_CONVEX_URL=
-EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=
-EXPO_PUBLIC_REVENUECAT_IOS_KEY=
-EXPO_PUBLIC_REVENUECAT_ANDROID_KEY=
+CONVEX_DEPLOYMENT=               # set automatically by npx convex dev
+EXPO_PUBLIC_CONVEX_URL=          # set automatically — share this with teammates
+EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=  # from Clerk dashboard > API Keys
+EXPO_PUBLIC_REVENUECAT_IOS_KEY=     # to be added when RevenueCat is set up
+EXPO_PUBLIC_REVENUECAT_ANDROID_KEY= # to be added when RevenueCat is set up
 ```
 
-Convex Action env vars (set via `npx convex env set`):
+Convex env vars (set via `npx convex env set` — already configured):
+
 ```
-OPENAI_API_KEY=
-ANTHROPIC_API_KEY=
-GEMINI_API_KEY=
-CLERK_SECRET_KEY=
+GROQ_API_KEY=       ✓ set
+CLERK_SECRET_KEY=   ✓ set
+OPENAI_API_KEY=     (set when needed)
+ANTHROPIC_API_KEY=  (set when needed)
 ```
 
 ---
 
 ## Roadmap
 
-| Version | Focus | Key Work |
-|---|---|---|
-| v1.0 | Launch | MMKV data layer, real parsing pipeline, dashboard wired, accounts, budgets, subscriptions, free/pro tiers |
-| v1.1 | Retention | iOS widget, weekly recap card, spending personality, Year-end Wrapped |
-| v1.2 | Intelligence | Conversational AI assistant, voice logging (dev build), receipt OCR |
-| v1.3 | Sync | Clerk auth, Convex sync for Pro, cross-device, CSV export |
-| v2.0 | Platform | GCash auto-import, Maya integration, PDF bank statement parsing, BIR reporting |
+| Version | Focus        | Key Work                                                                                                  |
+| ------- | ------------ | --------------------------------------------------------------------------------------------------------- |
+| v1.0    | Launch       | MMKV data layer, real parsing pipeline, dashboard wired, accounts, budgets, subscriptions, free/pro tiers |
+| v1.1    | Retention    | iOS widget, weekly recap card, spending personality, Year-end Wrapped                                     |
+| v1.2    | Intelligence | Conversational AI assistant, voice logging (dev build), receipt OCR                                       |
+| v1.3    | Sync         | Clerk auth, Convex sync for Pro, cross-device, CSV export                                                 |
+| v2.0    | Platform     | GCash auto-import, Maya integration, PDF bank statement parsing, BIR reporting                            |
 
 ---
 
