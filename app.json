@@ -10,10 +10,10 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.fourpixel.monke"
+      "bundleIdentifier": "com.fourpixels.monke"
     },
     "android": {
-      "package": "com.fourpixel.monke",
+      "package": "com.fourpixels.monke",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
