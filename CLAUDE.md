@@ -7,15 +7,42 @@
 
 ## Project Overview
 
-Monke is a mobile expense tracker (iOS + Android) built with Expo/React Native. The core UX is a
-notes-style input — users type naturally ("jollibee 150, grab 90") and AI parses everything
-invisibly. Built specifically for Filipino context: GCash/Maya, Tagalog-English mixed input, local
-merchants, paycheck-based budgeting.
+Monke is a mobile expense tracker built with Expo/React Native. The core UX is a notes-style input
+— users type naturally ("jollibee 150, grab 90") and AI parses everything invisibly. Built
+specifically for Filipino context: GCash/Maya, Tagalog-English mixed input, local merchants,
+paycheck-based budgeting.
+
+**Platform priority: iOS first.** Android is supported but iOS is the primary target — App Store
+submission, TestFlight, and Apple-specific features (widget, Haptics, SF Symbols) take priority.
+Current dev build runs on Android only because an Android device is available for testing.
 
 **Architecture: Local-first.** No sign-in required. Data lives on-device in MMKV.
 Auth is optional — only needed when a user upgrades to Pro (for purchase verification + cross-device sync).
 
 **Pricing:** Free tier + Pro at ₱149/month | ₱999/year | ₱2,499 lifetime (launch only)
+
+---
+
+## Current Status (as of 2026-03-20)
+
+**MVP is substantially complete and running on physical Android device.**
+
+| Area                                                                                                           | Status                                        |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| All screens (dashboard, accounts, subscriptions, insights, onboarding, modal, history, settings, pro, ai-chat) | Done                                          |
+| 3-tier parsing pipeline (Tier 1 local rules, Tier 2 cache, Tier 3 Groq)                                        | Done                                          |
+| All Zustand stores + AsyncStorage persistence                                                                  | Done                                          |
+| Convex schema + basic CRUD (queries + mutations)                                                               | Done                                          |
+| Notification triggers logic                                                                                    | Done                                          |
+| EAS Android dev build                                                                                          | Done                                          |
+| Clerk dynamic import (Expo Go compatible)                                                                      | Done                                          |
+| RevenueCat SDK installed                                                                                       | Done — not wired to purchase UI               |
+| Convex Actions (parseEntry, weeklyRecap)                                                                       | **MISSING — security blocker for prod**       |
+| Groq key security (currently client-side)                                                                      | **MUST move to Convex Action before prod**    |
+| `user-store.ts` default plan set to 'pro'                                                                      | **MUST change to 'free' before release**      |
+| iOS widget (lib/widget/update.ts + Swift)                                                                      | Not started                                   |
+| Dedicated budgets tab screen                                                                                   | Not started — budgets editable from dashboard |
+| OpenAI / Claude / Gemini providers                                                                             | Not started — Groq sufficient for dev         |
 
 ---
 
@@ -35,13 +62,13 @@ Auth is optional — only needed when a user upgrades to Pro (for purchase verif
 | AI (prod parsing) | GPT-4o mini                                | Fast, cheap, structured extraction                                                     |
 | AI (complex)      | Claude (Anthropic SDK)                     | Conversational assistant, personality analysis                                         |
 | AI wrapper        | Model-agnostic service layer               | Swap providers without touching app code                                               |
-| Subscriptions     | RevenueCat SDK                             | To be installed — handles iOS + Android billing                                        |
+| Subscriptions     | RevenueCat SDK                             | Installed (react-native-purchases) — not yet wired to purchase flow                    |
 | Animations        | react-native-reanimated v4                 | Already installed                                                                      |
 | Gestures          | react-native-gesture-handler               | Already installed                                                                      |
 | Receipt scan      | expo-camera                                | Already installed                                                                      |
 | Voice input       | expo-audio                                 | Already installed                                                                      |
-| Fuzzy matching    | fuse.js                                    | To be installed                                                                        |
-| Date utilities    | dayjs                                      | To be installed                                                                        |
+| Fuzzy matching    | fuse.js                                    | Installed                                                                              |
+| Date utilities    | dayjs                                      | Installed                                                                              |
 | Icons             | @expo/vector-icons                         | Already installed                                                                      |
 | iOS Widget        | react-native-widgetkit + App Groups        | Requires EAS dev build                                                                 |
 
@@ -73,15 +100,19 @@ Convex sync (background, auto)
 
 ```bash
 # INSTALLED
-zustand, react-native-mmkv           # State + storage
+zustand, react-native-mmkv           # State + storage (MMKV falls back to AsyncStorage in Expo Go)
 convex, @clerk/clerk-expo            # Backend + auth
 expo-secure-store                    # Clerk token storage
+react-native-purchases               # RevenueCat — installed, NOT yet wired to purchase UI
 fuse.js, dayjs                       # Utilities
+expo-notifications                   # Push notifications
 
 # STILL TO INSTALL
-npm install @anthropic-ai/sdk openai # AI SDKs (when needed)
-npx expo install react-native-purchases  # RevenueCat subscriptions
+npm install @anthropic-ai/sdk openai # AI SDKs (when needed for prod)
 npm install react-native-widgetkit   # iOS Widget (EAS build only)
+
+# NOTE: Groq used via raw fetch (no SDK) — EXPO_PUBLIC_GROQ_API_KEY required in .env.local
+# SECURITY: Groq key is currently client-side — must move to Convex Action before prod
 ```
 
 ---
@@ -100,29 +131,29 @@ Fourplay/
 │       ├── _layout.tsx           # Tab bar config
 │       ├── index.tsx             # Dashboard — Safe to Spend hero
 │       ├── accounts.tsx          # Accounts & wallets
-│       ├── budgets.tsx           # Per-category budgets
 │       ├── insights.tsx          # Weekly recap, personality, analytics
-│       ├── subscriptions.tsx     # Subscriptions tracker
-│       └── settings.tsx          # Profile, plan, preferences
+│       └── subscriptions.tsx     # Subscriptions tracker
+│       # budgets.tsx — NOT YET CREATED (budget editing lives in dashboard for now)
+│       # settings.tsx — lives at app/settings.tsx (root), not in tabs
 │
 ├── components/                   # Reusable UI components
 │   ├── ui/                       # Primitives (Button, Card, Input, Badge, etc.)
 │   ├── shared/
 │   │   ├── floating-tab-bar.tsx  # Floating bottom nav with centered +
-│   │   ├── pro-gate.tsx          # Paywall wrapper for Pro features
-│   │   └── pending-indicator.tsx # Offline "pending" badge
+│   │   └── pro-gate.tsx          # Paywall wrapper for Pro features
+│   │   # pending-indicator.tsx — NOT YET CREATED
 │
 ├── lib/                          # Core business logic — no UI
 │   ├── ai/
 │   │   ├── index.ts              # Model-agnostic wrapper
 │   │   ├── parse-entry.ts        # Main entry parsing orchestrator
+│   │   ├── insights.ts           # Weekly recap generation (stub)
 │   │   ├── providers/
-│   │   │   ├── gemini.ts
-│   │   │   ├── openai.ts
-│   │   │   └── claude.ts
+│   │   │   └── groq.ts           # Current dev provider (llama-3.1-8b-instant)
+│   │   │   # openai.ts, claude.ts, gemini.ts — NOT YET CREATED
 │   │   └── prompts/
 │   │       ├── parse-expense.ts
-│   │       └── chat-assistant.ts
+│   │       └── insights.ts
 │   ├── parsers/
 │   │   ├── tier1-local.ts        # Rule-based dictionary + regex (~50-60% coverage)
 │   │   ├── tier2-cache.ts        # MMKV personal cache + Fuse.js fuzzy match
@@ -140,7 +171,7 @@ Fourplay/
 │   ├── subscriptions/
 │   │   └── detector.ts           # Auto-detect recurring charges from history
 │   ├── widget/
-│   │   └── update.ts             # Push Safe to Spend + recent txs to iOS widget via App Groups
+│   │   └── update.ts             # Push Safe to Spend + recent txs to iOS widget — NOT YET CREATED
 │   └── notifications/
 │       └── triggers.ts           # Pattern-based notification logic
 │
@@ -179,14 +210,9 @@ Fourplay/
 │   ├── subscriptions.ts
 │   ├── profiles.ts
 │   ├── merchantCache.ts          # Global merchant cache (improves Tier 2 for all)
-│   └── actions/
-│       ├── parseEntry.ts         # Server-side AI parsing (API keys safe here)
-│       └── weeklyRecap.ts
+│   # actions/ — NOT YET CREATED (parseEntry.ts + weeklyRecap.ts needed — security blocker)
 │
-├── ios/
-│   └── MonkeWidget/              # Native Swift widget extension (EAS build)
-│       ├── MonkeWidget.swift
-│       └── MonkeWidgetBundle.swift
+│   # ios/MonkeWidget/ — NOT YET CREATED (requires EAS dev build)
 │
 ├── app.json
 ├── package.json
@@ -466,6 +492,7 @@ ANTHROPIC_API_KEY=  (set when needed)
 ## Notes for Claude
 
 - App name is **Monke**, repo folder is **Fourplay**
+- **iOS is the primary platform** — prioritize iOS UX, Apple APIs, and App Store requirements. Android is secondary.
 - **No shared/couples logging** — feature removed entirely
 - **No savings goals** — feature removed entirely
 - **No mandatory auth** — local-first, auth only on Pro upgrade/sync

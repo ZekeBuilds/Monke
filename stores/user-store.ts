@@ -1,12 +1,12 @@
-import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
-import { mmkvStorage } from '@/lib/storage/mmkv';
-import type { UserProfile, Plan, Currency, PaydayType } from '@/types';
+import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
+import { mmkvStorage } from "@/lib/storage/mmkv";
+import type { UserProfile, Plan, Currency, PaydayType } from "@/types";
 
 interface UserState extends UserProfile {
   hasCompletedOnboarding: boolean;
   subsCountTowardBudget: boolean;
-  loggingMode: 'smart' | 'legacy';
+  loggingMode: "smart" | "legacy";
 
   // Actions
   setProfile: (profile: Partial<UserProfile>) => void;
@@ -17,23 +17,27 @@ interface UserState extends UserProfile {
   setNotifications: (enabled: boolean) => void;
   setWeeklyRecap: (enabled: boolean) => void;
   setSubsCountTowardBudget: (enabled: boolean) => void;
-  setLoggingMode: (mode: 'smart' | 'legacy') => void;
+  setLoggingMode: (mode: "smart" | "legacy") => void;
   completeOnboarding: () => void;
   reset: () => void;
 }
 
-const DEFAULT_STATE: UserProfile & { hasCompletedOnboarding: boolean; subsCountTowardBudget: boolean; loggingMode: 'smart' | 'legacy' } = {
+const DEFAULT_STATE: UserProfile & {
+  hasCompletedOnboarding: boolean;
+  subsCountTowardBudget: boolean;
+  loggingMode: "smart" | "legacy";
+} = {
   id: undefined,
-  displayName: '',
-  currency: 'PHP',
+  displayName: "",
+  currency: "PHP",
   paydayDay: 15,
-  paydayType: 'monthly',
-  plan: 'pro', // TESTER: set to 'free' before release
+  paydayType: "monthly",
+  plan: "pro", // TODO: change to 'free' before release
   notificationsEnabled: true,
   weeklyRecapEnabled: true,
   hasCompletedOnboarding: false,
   subsCountTowardBudget: false,
-  loggingMode: 'smart',
+  loggingMode: "smart",
 };
 
 export const useUserStore = create<UserState>()(
@@ -48,14 +52,15 @@ export const useUserStore = create<UserState>()(
       setPayday: (paydayDay, paydayType) => set({ paydayDay, paydayType }),
       setNotifications: (notificationsEnabled) => set({ notificationsEnabled }),
       setWeeklyRecap: (weeklyRecapEnabled) => set({ weeklyRecapEnabled }),
-      setSubsCountTowardBudget: (subsCountTowardBudget) => set({ subsCountTowardBudget }),
+      setSubsCountTowardBudget: (subsCountTowardBudget) =>
+        set({ subsCountTowardBudget }),
       setLoggingMode: (loggingMode) => set({ loggingMode }),
       completeOnboarding: () => set({ hasCompletedOnboarding: true }),
       reset: () => set(DEFAULT_STATE),
     }),
     {
-      name: 'user-store',
+      name: "user-store",
       storage: createJSONStorage(() => mmkvStorage),
-    }
-  )
+    },
+  ),
 );
