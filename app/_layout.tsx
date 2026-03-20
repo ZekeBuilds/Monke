@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { Platform } from "react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import "react-native-reanimated";
 import * as SplashScreen from "expo-splash-screen";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
+import Purchases, { LOG_LEVEL } from "react-native-purchases";
 import { useUserStore } from "@/stores/user-store";
 import { configureNotificationHandler } from "@/lib/notifications/permissions";
 
@@ -28,6 +30,16 @@ export default function RootLayout() {
   // Read hasHydrated() synchronously first so we don't flash /onboarding on
   // users who already completed it.
   const [hydrated, setHydrated] = useState(useUserStore.persist.hasHydrated());
+
+  useEffect(() => {
+    const key =
+      Platform.OS === "ios"
+        ? (process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY ?? "")
+        : (process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY ?? "");
+    if (!key) return;
+    Purchases.setLogLevel(LOG_LEVEL.DEBUG);
+    Purchases.configure({ apiKey: key });
+  }, []);
 
   useEffect(() => {
     setMounted(true);
@@ -57,37 +69,37 @@ export default function RootLayout() {
   return (
     <ConvexProvider client={convex}>
       <Stack>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="modal"
-            options={{
-              presentation: "transparentModal",
-              headerShown: false,
-              animation: "none",
-            }}
-          />
-          <Stack.Screen
-            name="settings"
-            options={{ headerShown: false, animation: "slide_from_right" }}
-          />
-          <Stack.Screen
-            name="onboarding"
-            options={{ headerShown: false, animation: "fade" }}
-          />
-          <Stack.Screen
-            name="history"
-            options={{ headerShown: false, animation: "slide_from_right" }}
-          />
-          <Stack.Screen
-            name="pro"
-            options={{ presentation: "modal", headerShown: false }}
-          />
-          <Stack.Screen
-            name="ai-chat"
-            options={{ headerShown: false, animation: "slide_from_right" }}
-          />
-        </Stack>
-        <StatusBar style="dark" />
-      </ConvexProvider>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="modal"
+          options={{
+            presentation: "transparentModal",
+            headerShown: false,
+            animation: "none",
+          }}
+        />
+        <Stack.Screen
+          name="settings"
+          options={{ headerShown: false, animation: "slide_from_right" }}
+        />
+        <Stack.Screen
+          name="onboarding"
+          options={{ headerShown: false, animation: "fade" }}
+        />
+        <Stack.Screen
+          name="history"
+          options={{ headerShown: false, animation: "slide_from_right" }}
+        />
+        <Stack.Screen
+          name="pro"
+          options={{ presentation: "modal", headerShown: false }}
+        />
+        <Stack.Screen
+          name="ai-chat"
+          options={{ headerShown: false, animation: "slide_from_right" }}
+        />
+      </Stack>
+      <StatusBar style="dark" />
+    </ConvexProvider>
   );
 }
