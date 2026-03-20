@@ -7,65 +7,95 @@
 
 ## Project Overview
 
-Monke is a mobile expense tracker (iOS + Android) built with Expo/React Native. The core UX is a
-notes-style input — users type naturally ("jollibee 150, grab 90") and AI parses everything
-invisibly. Built specifically for Filipino context: GCash/Maya, Tagalog-English mixed input, local
-merchants, paycheck-based budgeting.
+Monke is a mobile expense tracker built with Expo/React Native. The core UX is a notes-style input
+— users type naturally ("jollibee 150, grab 90") and AI parses everything invisibly. Built
+specifically for Filipino context: GCash/Maya, Tagalog-English mixed input, local merchants,
+paycheck-based budgeting.
 
-**Architecture: Local-first.** No sign-in required. Data lives on-device in MMKV.
-Auth is optional — only needed when a user upgrades to Pro (for purchase verification + cross-device sync).
+**Platform priority: Android (Play Store) first.** Launching on Google Play first — $25 one-time fee, faster review, less strict. iOS App Store comes after (needs $99/year Apple Developer account). iOS-specific features (widget, SF Symbols) are deferred to v1.1+.
+
+**Architecture: Local-first with anonymous Convex backup.** No sign-in required. Data lives on-device in MMKV and syncs to Convex using a device-generated anonymous ID (UUID stored in MMKV). This gives cloud backup without requiring auth. When Clerk is added in v1.3, the anonymous ID migrates to the real account.
 
 **Pricing:** Free tier + Pro at ₱149/month | ₱999/year | ₱2,499 lifetime (launch only)
 
 ---
 
+## Current Status (as of 2026-03-20)
+
+**MVP is substantially complete. Target: Google Play Store launch.**
+
+| Area                                                                                                           | Status                                             |
+| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| All screens (dashboard, accounts, subscriptions, insights, onboarding, modal, history, settings, pro, ai-chat) | Done                                               |
+| 3-tier parsing pipeline (Tier 1 local rules, Tier 2 cache, Tier 3 Groq)                                        | Done                                               |
+| All Zustand stores + AsyncStorage persistence                                                                  | Done                                               |
+| Convex schema + basic CRUD (queries + mutations)                                                               | Done                                               |
+| Notification triggers logic                                                                                    | Done                                               |
+| EAS Android dev build                                                                                          | Done                                               |
+| RevenueCat SDK wired (init, entitlement check, purchase flow)                                                  | Done — on `feat/revenuecat` branch, needs merge    |
+| KeyboardAvoidingView fixed for Android                                                                         | Done — needs commit + merge                        |
+| Anonymous Convex ID (device UUID → Convex backup, no auth)                                                     | **TODO — needed before launch**                    |
+| Convex Actions (parseEntry, weeklyRecap)                                                                       | **TODO — Groq key security blocker for prod**      |
+| `user-store.ts` default plan set to 'pro'                                                                      | **MUST change to 'free' before release**           |
+| Google Play Console account + products                                                                         | **TODO — $25 one-time, needed for real purchases** |
+| RevenueCat real product IDs linked                                                                             | **TODO — after Play Console products created**     |
+| Privacy policy page                                                                                            | **TODO — required by Play Store**                  |
+| Production EAS build + Play Store submission                                                                   | **TODO — final step**                              |
+| Clerk auth                                                                                                     | Deferred to v1.3 — not needed for launch           |
+| iOS App Store                                                                                                  | Deferred — needs $99/year Apple Developer account  |
+| iOS widget (lib/widget/update.ts + Swift)                                                                      | Deferred to v1.1                                   |
+| OpenAI / Claude / Gemini providers                                                                             | Not started — Groq sufficient for now              |
+
+---
+
 ## Tech Stack
 
-| Layer             | Tool                                       | Notes                                                                                  |
-| ----------------- | ------------------------------------------ | -------------------------------------------------------------------------------------- |
-| Framework         | Expo SDK 54 + React Native 0.81.5          | New Architecture enabled                                                               |
-| Routing           | Expo Router v6                             | File-based, typed routes                                                               |
-| Language          | TypeScript                                 | Strict mode                                                                            |
-| Styling           | StyleSheet (current) → NativeWind v4 later | Tailwind for RN                                                                        |
-| State             | Zustand                                    | Installed                                                                              |
-| Primary storage   | react-native-mmkv                          | Fast key-value — main data store for all local users                                   |
-| Sync backend      | Convex                                     | Installed + configured — Pro/signed-in users only. Team: fourpixels, project: monke    |
-| Auth              | Clerk                                      | Installed + configured — ClerkProvider in \_layout.tsx, Google + Apple sign-in enabled |
-| AI (dev)          | Groq                                       | Current dev provider — API key set in Convex env vars                                  |
-| AI (prod parsing) | GPT-4o mini                                | Fast, cheap, structured extraction                                                     |
-| AI (complex)      | Claude (Anthropic SDK)                     | Conversational assistant, personality analysis                                         |
-| AI wrapper        | Model-agnostic service layer               | Swap providers without touching app code                                               |
-| Subscriptions     | RevenueCat SDK                             | To be installed — handles iOS + Android billing                                        |
-| Animations        | react-native-reanimated v4                 | Already installed                                                                      |
-| Gestures          | react-native-gesture-handler               | Already installed                                                                      |
-| Receipt scan      | expo-camera                                | Already installed                                                                      |
-| Voice input       | expo-audio                                 | Already installed                                                                      |
-| Fuzzy matching    | fuse.js                                    | To be installed                                                                        |
-| Date utilities    | dayjs                                      | To be installed                                                                        |
-| Icons             | @expo/vector-icons                         | Already installed                                                                      |
-| iOS Widget        | react-native-widgetkit + App Groups        | Requires EAS dev build                                                                 |
+| Layer             | Tool                                       | Notes                                                                                           |
+| ----------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Framework         | Expo SDK 54 + React Native 0.81.5          | New Architecture enabled                                                                        |
+| Routing           | Expo Router v6                             | File-based, typed routes                                                                        |
+| Language          | TypeScript                                 | Strict mode                                                                                     |
+| Styling           | StyleSheet (current) → NativeWind v4 later | Tailwind for RN                                                                                 |
+| State             | Zustand                                    | Installed                                                                                       |
+| Primary storage   | react-native-mmkv                          | Fast key-value — main data store for all local users                                            |
+| Sync backend      | Convex                                     | All users via anonymous UUID — no auth required. Team: fourpixels, project: monke               |
+| Auth              | Clerk                                      | Removed for v1.0 — deferred to v1.3 (cross-device sync). Will migrate anon ID to Clerk account. |
+| AI (dev)          | Groq                                       | Current dev provider — API key set in Convex env vars                                           |
+| AI (prod parsing) | GPT-4o mini                                | Fast, cheap, structured extraction                                                              |
+| AI (complex)      | Claude (Anthropic SDK)                     | Conversational assistant, personality analysis                                                  |
+| AI wrapper        | Model-agnostic service layer               | Swap providers without touching app code                                                        |
+| Subscriptions     | RevenueCat SDK                             | Wired — init, entitlement check, purchase + restore flow. Android key set.                      |
+| Animations        | react-native-reanimated v4                 | Already installed                                                                               |
+| Gestures          | react-native-gesture-handler               | Already installed                                                                               |
+| Receipt scan      | expo-camera                                | Already installed                                                                               |
+| Voice input       | expo-audio                                 | Already installed                                                                               |
+| Fuzzy matching    | fuse.js                                    | Installed                                                                                       |
+| Date utilities    | dayjs                                      | Installed                                                                                       |
+| Icons             | @expo/vector-icons                         | Already installed                                                                               |
+| iOS Widget        | react-native-widgetkit + App Groups        | Requires EAS dev build                                                                          |
 
 ---
 
 ## Data Architecture
 
-### Local-first flow (all users)
+### Data flow (all users — no auth required)
 
 ```
 User logs expense
     │
     ▼
-MMKV (on-device) ← primary source of truth for free users
+MMKV (on-device) ← primary source of truth
     │
-    ▼ (if Pro + signed in)
-Convex sync (background, auto)
+    ▼ (background, automatic for all users)
+Convex sync via anonymous device UUID
+    (UUID generated on first launch, stored in MMKV forever)
 ```
 
-### Auth trigger points
+### Auth trigger points (v1.3+, not v1.0)
 
-- User taps "Go Pro" → RevenueCat purchase → Clerk sign-in prompt → local data migrates to Convex
-- User taps "Sync across devices" in settings → same flow
-- No sign-in anywhere else in the app
+- No sign-in in v1.0 — all data tied to anonymous device UUID
+- v1.3: User signs in with Clerk → anonymous UUID migrates to real Clerk account
+- Migration: Convex mutation reassigns all records from anonId → clerkId
 
 ---
 
@@ -73,15 +103,22 @@ Convex sync (background, auto)
 
 ```bash
 # INSTALLED
-zustand, react-native-mmkv           # State + storage
-convex, @clerk/clerk-expo            # Backend + auth
-expo-secure-store                    # Clerk token storage
+zustand, react-native-mmkv           # State + storage (MMKV falls back to AsyncStorage in Expo Go)
+convex                               # Backend — anonymous UUID sync for all users
+react-native-purchases               # RevenueCat — wired: init, entitlement check, purchase flow
 fuse.js, dayjs                       # Utilities
+expo-notifications                   # Push notifications
+
+# REMOVED (temporarily)
+@clerk/clerk-expo                    # Removed for v1.0 — deferred to v1.3
+@react-native-voice/voice            # Removed — caused Android build failure (old support lib)
 
 # STILL TO INSTALL
-npm install @anthropic-ai/sdk openai # AI SDKs (when needed)
-npx expo install react-native-purchases  # RevenueCat subscriptions
+npm install @anthropic-ai/sdk openai # AI SDKs (when needed for prod)
 npm install react-native-widgetkit   # iOS Widget (EAS build only)
+
+# NOTE: Groq used via raw fetch (no SDK) — EXPO_PUBLIC_GROQ_API_KEY required in .env.local
+# SECURITY: Groq key is currently client-side — must move to Convex Action before prod
 ```
 
 ---
@@ -100,29 +137,29 @@ Fourplay/
 │       ├── _layout.tsx           # Tab bar config
 │       ├── index.tsx             # Dashboard — Safe to Spend hero
 │       ├── accounts.tsx          # Accounts & wallets
-│       ├── budgets.tsx           # Per-category budgets
 │       ├── insights.tsx          # Weekly recap, personality, analytics
-│       ├── subscriptions.tsx     # Subscriptions tracker
-│       └── settings.tsx          # Profile, plan, preferences
+│       └── subscriptions.tsx     # Subscriptions tracker
+│       # budgets.tsx — NOT YET CREATED (budget editing lives in dashboard for now)
+│       # settings.tsx — lives at app/settings.tsx (root), not in tabs
 │
 ├── components/                   # Reusable UI components
 │   ├── ui/                       # Primitives (Button, Card, Input, Badge, etc.)
 │   ├── shared/
 │   │   ├── floating-tab-bar.tsx  # Floating bottom nav with centered +
-│   │   ├── pro-gate.tsx          # Paywall wrapper for Pro features
-│   │   └── pending-indicator.tsx # Offline "pending" badge
+│   │   └── pro-gate.tsx          # Paywall wrapper for Pro features
+│   │   # pending-indicator.tsx — NOT YET CREATED
 │
 ├── lib/                          # Core business logic — no UI
 │   ├── ai/
 │   │   ├── index.ts              # Model-agnostic wrapper
 │   │   ├── parse-entry.ts        # Main entry parsing orchestrator
+│   │   ├── insights.ts           # Weekly recap generation (stub)
 │   │   ├── providers/
-│   │   │   ├── gemini.ts
-│   │   │   ├── openai.ts
-│   │   │   └── claude.ts
+│   │   │   └── groq.ts           # Current dev provider (llama-3.1-8b-instant)
+│   │   │   # openai.ts, claude.ts, gemini.ts — NOT YET CREATED
 │   │   └── prompts/
 │   │       ├── parse-expense.ts
-│   │       └── chat-assistant.ts
+│   │       └── insights.ts
 │   ├── parsers/
 │   │   ├── tier1-local.ts        # Rule-based dictionary + regex (~50-60% coverage)
 │   │   ├── tier2-cache.ts        # MMKV personal cache + Fuse.js fuzzy match
@@ -140,7 +177,7 @@ Fourplay/
 │   ├── subscriptions/
 │   │   └── detector.ts           # Auto-detect recurring charges from history
 │   ├── widget/
-│   │   └── update.ts             # Push Safe to Spend + recent txs to iOS widget via App Groups
+│   │   └── update.ts             # Push Safe to Spend + recent txs to iOS widget — NOT YET CREATED
 │   └── notifications/
 │       └── triggers.ts           # Pattern-based notification logic
 │
@@ -179,14 +216,9 @@ Fourplay/
 │   ├── subscriptions.ts
 │   ├── profiles.ts
 │   ├── merchantCache.ts          # Global merchant cache (improves Tier 2 for all)
-│   └── actions/
-│       ├── parseEntry.ts         # Server-side AI parsing (API keys safe here)
-│       └── weeklyRecap.ts
+│   # actions/ — NOT YET CREATED (parseEntry.ts + weeklyRecap.ts needed — security blocker)
 │
-├── ios/
-│   └── MonkeWidget/              # Native Swift widget extension (EAS build)
-│       ├── MonkeWidget.swift
-│       └── MonkeWidgetBundle.swift
+│   # ios/MonkeWidget/ — NOT YET CREATED (requires EAS dev build)
 │
 ├── app.json
 ├── package.json
@@ -435,40 +467,41 @@ eas build --profile development  # Dev build (widget, voice STT)
 ```env
 CONVEX_DEPLOYMENT=               # set automatically by npx convex dev
 EXPO_PUBLIC_CONVEX_URL=          # set automatically — share this with teammates
-EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=  # from Clerk dashboard > API Keys
-EXPO_PUBLIC_REVENUECAT_IOS_KEY=     # to be added when RevenueCat is set up
-EXPO_PUBLIC_REVENUECAT_ANDROID_KEY= # to be added when RevenueCat is set up
+EXPO_PUBLIC_REVENUECAT_ANDROID_KEY= # goog_... key from RevenueCat dashboard (Android app)
+EXPO_PUBLIC_REVENUECAT_IOS_KEY=     # appl_... key — add when Apple Developer account is ready (v1.1)
+# EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY= # not needed until v1.3
 ```
 
 Convex env vars (set via `npx convex env set` — already configured):
 
 ```
 GROQ_API_KEY=       ✓ set
-CLERK_SECRET_KEY=   ✓ set
 OPENAI_API_KEY=     (set when needed)
 ANTHROPIC_API_KEY=  (set when needed)
+CLERK_SECRET_KEY=   (not needed until v1.3)
 ```
 
 ---
 
 ## Roadmap
 
-| Version | Focus        | Key Work                                                                                                  |
-| ------- | ------------ | --------------------------------------------------------------------------------------------------------- |
-| v1.0    | Launch       | MMKV data layer, real parsing pipeline, dashboard wired, accounts, budgets, subscriptions, free/pro tiers |
-| v1.1    | Retention    | iOS widget, weekly recap card, spending personality, Year-end Wrapped                                     |
-| v1.2    | Intelligence | Conversational AI assistant, voice logging (dev build), receipt OCR                                       |
-| v1.3    | Sync         | Clerk auth, Convex sync for Pro, cross-device, CSV export                                                 |
-| v2.0    | Platform     | GCash auto-import, Maya integration, PDF bank statement parsing, BIR reporting                            |
+| Version | Focus             | Key Work                                                                                                            |
+| ------- | ----------------- | ------------------------------------------------------------------------------------------------------------------- |
+| v1.0    | Play Store launch | Anonymous Convex backup, Convex Actions (Groq security), RevenueCat real products, privacy policy, production build |
+| v1.1    | Retention         | iOS App Store launch, iOS widget, weekly recap card, spending personality, Year-end Wrapped                         |
+| v1.2    | Intelligence      | Conversational AI assistant, voice logging, receipt OCR                                                             |
+| v1.3    | Sync + Auth       | Clerk auth, anon ID → Clerk migration, cross-device sync, CSV export                                                |
+| v2.0    | Platform          | GCash auto-import, Maya integration, PDF bank statement parsing, BIR reporting                                      |
 
 ---
 
 ## Notes for Claude
 
 - App name is **Monke**, repo folder is **Fourplay**
+- **Android (Play Store) is the launch target** — iOS App Store comes in v1.1 after Apple Developer account
+- **No auth in v1.0** — all data tied to anonymous device UUID, synced to Convex. Clerk added in v1.3.
 - **No shared/couples logging** — feature removed entirely
 - **No savings goals** — feature removed entirely
-- **No mandatory auth** — local-first, auth only on Pro upgrade/sync
 - Filipino users — always consider: GCash, Maya, Jollibee, Tagalog-English
 - **Core UX bet:** logging must feel like texting — never add friction
 - `rawText` on transactions is sacred — never mutate it

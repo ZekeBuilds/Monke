@@ -81,7 +81,7 @@ function BudgetEditModal({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={bm.overlay}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
           style={{ flex: 1, justifyContent: 'flex-end' }}
         >
           <View style={bm.sheet}>

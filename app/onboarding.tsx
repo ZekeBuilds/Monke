@@ -58,7 +58,7 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior="padding"
       style={{ flex: 1 }}
     >
       <View style={s.stepWrap}>
@@ -153,7 +153,7 @@ function BudgetStep({
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior="padding"
       style={{ flex: 1 }}
     >
       <ScrollView
