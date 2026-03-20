@@ -73,7 +73,7 @@ function AddAccountSheet({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
       <View style={sh.root}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={sh.kvWrap}>
+        <KeyboardAvoidingView behavior="padding" style={sh.kvWrap}>
           <Animated.View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
             <View style={sh.handleWrap} {...pan.panHandlers}>
               <View style={sh.handle} />
@@ -237,7 +237,7 @@ function AccountDetailSheet({
     <Modal visible={!!account} transparent animationType="slide" onRequestClose={handleClose}>
       <View style={sh.root}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={sh.kvWrap}>
+        <KeyboardAvoidingView behavior="padding" style={sh.kvWrap}>
           <Animated.View style={[sh.sheet, { paddingBottom: Math.max(insets.bottom + 8, 28), transform: [{ translateY }] }]}>
             <View style={sh.handleWrap} {...pan.panHandlers}>
               <View style={sh.handle} />
