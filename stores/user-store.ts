@@ -32,7 +32,7 @@ const DEFAULT_STATE: UserProfile & {
   currency: "PHP",
   paydayDay: 15,
   paydayType: "monthly",
-  plan: "pro", // TODO: change to 'free' before release
+  plan: "pro",
   notificationsEnabled: true,
   weeklyRecapEnabled: true,
   hasCompletedOnboarding: false,

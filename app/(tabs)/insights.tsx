@@ -20,7 +20,6 @@ import * as Sharing from "expo-sharing";
 import { S } from "@/constants/theme";
 import { getCategoryColor } from "@/constants/categories";
 import { useTransactionStore } from "@/stores/transaction-store";
-import { usePro } from "@/hooks/use-pro";
 import {
   getInsights,
   buildInsightsHash,
@@ -238,27 +237,6 @@ function TrendChart({ trend }: { trend: TrendBar[] }) {
           </View>
         );
       })}
-    </View>
-  );
-}
-
-// ─── Pro Blur Gate ────────────────────────────────────────────────────────────
-
-function ProBlurGate({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  return (
-    <View style={blur.wrap}>
-      <View pointerEvents="none">{children}</View>
-      <BlurView intensity={10} tint="light" style={StyleSheet.absoluteFill}>
-        <View style={blur.overlay}>
-          <Pressable
-            style={({ pressed }) => [blur.btn, pressed && { opacity: 0.8 }]}
-            onPress={() => router.push("/pro" as any)}
-          >
-            <Text style={blur.btnText}>Unlock with Pro</Text>
-          </Pressable>
-        </View>
-      </BlurView>
     </View>
   );
 }
@@ -492,29 +470,25 @@ function HeroCard({
   period,
   data,
   onShare,
-  isPro,
 }: {
   period: Period;
   data: InsightsData;
   onShare: () => void;
-  isPro: boolean;
 }) {
   const isUp = data.vsLast > 0;
   return (
     <View style={styles.heroCard}>
       <View style={styles.heroTopRow}>
         <Text style={styles.heroEyebrow}>This {period.toLowerCase()}</Text>
-        {isPro && (
-          <Pressable
-            style={({ pressed }) => [
-              styles.heroShareBtn,
-              pressed && { opacity: 0.7 },
-            ]}
-            onPress={onShare}
-          >
-            <Text style={styles.heroShareText}>Share recap</Text>
-          </Pressable>
-        )}
+        <Pressable
+          style={({ pressed }) => [
+            styles.heroShareBtn,
+            pressed && { opacity: 0.7 },
+          ]}
+          onPress={onShare}
+        >
+          <Text style={styles.heroShareText}>Share recap</Text>
+        </Pressable>
       </View>
 
       <Text style={styles.heroAmount}>{fmt(data.total)}</Text>
@@ -557,7 +531,6 @@ function HeroCard({
 export default function InsightsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { isPro } = usePro();
   const [period, setPeriod] = useState<Period>("Week");
   const [shareOpen, setShareOpen] = useState(false);
   const data = useInsightsData(period);
@@ -651,14 +624,11 @@ export default function InsightsScreen() {
           period={period}
           data={data}
           onShare={() => setShareOpen(true)}
-          isPro={isPro}
         />
 
-        {isPro ? (
-          <>
-            {/* ── Pro order: AI → Trend → Breakdown → Personality → Tips ── */}
+        {/* ── AI → Trend → Breakdown → Personality → Tips ── */}
 
-            <Pressable
+        <Pressable
               style={({ pressed }) => [
                 styles.chatCard,
                 pressed && { opacity: 0.85 },
@@ -747,99 +717,7 @@ export default function InsightsScreen() {
               title="AI Tips"
               sub={aiLoading ? "Generating..." : "What to do"}
             />
-            <AITipsCard tips={aiTips} />
-          </>
-        ) : (
-          <>
-            {/* ── Free order: Chat → Breakdown → locked sections ── */}
-
-            <SectionHeader title="Chat with Monke AI" />
-            <ProBlurGate>
-              <View style={styles.chatCard}>
-                <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={styles.chatTitle}>Chat with Monke AI</Text>
-                  <Text style={styles.chatSub}>
-                    Ask anything about your spending
-                  </Text>
-                </View>
-                <Text style={styles.chatArrow}>→</Text>
-              </View>
-            </ProBlurGate>
-
-            {data.breakdown.length > 0 ? (
-              <>
-                <SectionHeader
-                  title="Breakdown"
-                  sub={`${data.breakdown.length} categories`}
-                />
-                <View style={styles.breakdownList}>
-                  {data.breakdown.map((item, idx) => (
-                    <View
-                      key={item.category}
-                      style={[
-                        styles.breakdownRow,
-                        idx < data.breakdown.length - 1 &&
-                          styles.breakdownRowBorder,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.breakdownDot,
-                          { backgroundColor: item.color },
-                        ]}
-                      />
-                      <Text style={styles.breakdownCategory}>
-                        {item.category}
-                      </Text>
-                      <View style={styles.breakdownRight}>
-                        <View style={styles.breakdownBarWrap}>
-                          <View
-                            style={[
-                              styles.breakdownBar,
-                              {
-                                width: `${item.pct}%` as any,
-                                backgroundColor: item.color,
-                              },
-                            ]}
-                          />
-                        </View>
-                        <Text style={styles.breakdownPct}>{item.pct}%</Text>
-                        <Text style={styles.breakdownAmount}>
-                          {fmt(item.amount)}
-                        </Text>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              </>
-            ) : (
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyTitle}>No data yet</Text>
-                <Text style={styles.emptySub}>
-                  Log some expenses to see your breakdown.
-                </Text>
-              </View>
-            )}
-
-            <SectionHeader title="Spending Trend" />
-            <View style={styles.card}>
-              <TrendChart trend={data.trend} />
-            </View>
-
-            <SectionHeader title="Spending Personality" />
-            <ProBlurGate>
-              <PersonalityCard
-                title={personality.title}
-                analysis={personality.analysis}
-              />
-            </ProBlurGate>
-
-            <SectionHeader title="AI Tips" sub="What to do" />
-            <ProBlurGate>
-              <AITipsCard tips={aiTips} />
-            </ProBlurGate>
-          </>
-        )}
+        <AITipsCard tips={aiTips} />
       </ScrollView>
 
       <ShareModal

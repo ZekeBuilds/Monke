@@ -17,7 +17,7 @@ import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
 import type { BudgetPeriod } from '@/types';
 
-const TOTAL_STEPS = 4;
+const TOTAL_STEPS = 3;
 
 // ─── Animated Progress Bar ────────────────────────────────────────────────────
 
@@ -364,18 +364,17 @@ export default function OnboardingScreen() {
   const [budget,       setBudget]       = useState(15000);
   const [notifEnabled, setNotifEnabled] = useState(true);
 
-  const { setName: saveUserName, setNotifications, setPlan, completeOnboarding } = useUserStore();
+  const { setName: saveUserName, setNotifications, completeOnboarding } = useUserStore();
   const { setGlobalPeriod, setGlobalLimit } = useBudgetStore();
 
   const goNext = () => setStep(i => i + 1);
   const goBack = () => setStep(i => Math.max(i - 1, 0));
 
-  const handleFinish = (pro: boolean) => {
+  const handleFinish = () => {
     saveUserName(name);
     setNotifications(notifEnabled);
     setGlobalPeriod(period);
     setGlobalLimit(budget);
-    if (pro) setPlan('pro'); // placeholder — RevenueCat wired later
     completeOnboarding();
     router.replace('/(tabs)');
   };
@@ -401,8 +400,8 @@ export default function OnboardingScreen() {
         <Pressable
           onPress={goNext}
           hitSlop={16}
-          style={[s.navBtn, s.navBtnRight, (step === 0 || step >= 3) && s.navBtnHidden]}
-          disabled={step === 0 || step >= 3}
+          style={[s.navBtn, s.navBtnRight, (step === 0 || step >= 2) && s.navBtnHidden]}
+          disabled={step === 0 || step >= 2}
         >
           <Text style={s.skipLabel}>Skip</Text>
         </Pressable>
@@ -420,10 +419,7 @@ export default function OnboardingScreen() {
           />
         )}
         {step === 2 && (
-          <NotifStep onNext={(enabled) => { setNotifEnabled(enabled); goNext(); }} />
-        )}
-        {step === 3 && (
-          <ProStep onFinish={handleFinish} />
+          <NotifStep onNext={(enabled) => { setNotifEnabled(enabled); handleFinish(); }} />
         )}
       </View>
     </View>

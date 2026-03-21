@@ -38,8 +38,9 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { S } from "@/constants/theme";
 import { CATEGORIES, getCategoryColor } from "@/constants/categories";
-import { usePro } from "@/hooks/use-pro";
 import { parseEntry, parseEntryFast } from "@/lib/ai/parse-entry";
+import { transcribeAudio } from "@/lib/ai/transcribe";
+import { scanReceipt } from "@/lib/ai/scan-receipt";
 import { saveTransaction } from "@/lib/storage/transactions";
 import { scheduleAllNotifications } from "@/lib/notifications/triggers";
 import { useAccountStore } from "@/stores/account-store";
@@ -91,18 +92,31 @@ function ReceiptScanner({
     transform: [{ translateY: scanY.value }],
   }));
 
+  const [scanError, setScanError] = useState<string | null>(null);
+
   const handleCapture = async () => {
     if (!cameraRef.current || scanning) return;
     setScanning(true);
+    setScanError(null);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
-      await cameraRef.current.takePictureAsync({ quality: 0.7 });
-      // TODO: send photo to OCR/AI endpoint → parse receipt
-      setTimeout(() => {
-        onResult("jollibee 199");
+      // Low quality is fine for OCR and keeps payload small (~200-400KB base64)
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.2,
+        base64: true,
+        exif: false,
+      });
+      if (!photo.base64) throw new Error('No image data returned');
+      const text = await scanReceipt(photo.base64);
+      if (text) {
+        onResult(text);
+      } else {
+        setScanError("No receipt detected. Try again.");
         setScanning(false);
-      }, 900);
-    } catch {
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Scan failed';
+      setScanError(msg);
       setScanning(false);
     }
   };
@@ -181,7 +195,9 @@ function ReceiptScanner({
       </View>
 
       <View style={[sc.bottomBar, { paddingBottom: insets.bottom + 24 }]}>
-        <Text style={sc.instruction}>Point camera at your receipt</Text>
+        <Text style={sc.instruction}>
+          {scanError ?? "Point camera at your receipt"}
+        </Text>
         <Pressable
           style={[sc.captureBtn, scanning && sc.captureBtnScanning]}
           onPress={handleCapture}
@@ -189,7 +205,7 @@ function ReceiptScanner({
         >
           <View style={sc.captureBtnInner} />
         </Pressable>
-        {scanning && <Text style={sc.scanningLabel}>Scanning...</Text>}
+        {scanning && <Text style={sc.scanningLabel}>Reading receipt...</Text>}
       </View>
     </View>
   );
@@ -208,6 +224,7 @@ function VoiceInput({
   const [recording, setRecording] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const ring1 = useSharedValue(1);
@@ -265,17 +282,26 @@ function VoiceInput({
     stopPulse();
     setRecording(false);
     setProcessing(true);
+    setVoiceError(null);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     await recorder.stop();
-    // TODO: send recorder.uri to speech-to-text API (requires dev build)
-    setTimeout(() => {
+    try {
+      const uri = recorder.uri;
+      if (!uri) throw new Error('No recording file');
+      const transcript = await transcribeAudio(uri);
+      if (transcript) {
+        onResult(transcript);
+      } else {
+        setProcessing(false);
+        setVoiceError("Nothing heard. Try again.");
+      }
+    } catch (err) {
       setProcessing(false);
-      onResult("");
-    }, 600);
+      setVoiceError(err instanceof Error ? err.message : 'Transcription failed. Try again.');
+    }
   };
 
   useEffect(() => {
-    startRecording();
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
       recorder.stop().catch(() => null);
@@ -290,36 +316,36 @@ function VoiceInput({
       {processing ? (
         <View style={vo.processingWrap}>
           <Ionicons name="sparkles-outline" size={32} color={S.orange} />
-          <Text style={vo.processingText}>Processing...</Text>
-          <Text style={vo.processingNote}>
-            Voice transcription requires a dev build
-          </Text>
+          <Text style={vo.processingText}>Transcribing...</Text>
         </View>
+      ) : voiceError ? (
+        <View style={vo.processingWrap}>
+          <Ionicons name="alert-circle-outline" size={32} color={S.textMuted} />
+          <Text style={vo.processingText}>{voiceError}</Text>
+          <Pressable onPress={startRecording} style={vo.retryBtn}>
+            <Text style={vo.retryText}>Try again</Text>
+          </Pressable>
+        </View>
+      ) : !recording ? (
+        <>
+          <View style={vo.micOuter}>
+            <Pressable style={vo.micBtn} onPress={startRecording}>
+              <Ionicons name="mic" size={28} color="#FFFFFF" />
+            </Pressable>
+          </View>
+          <Text style={vo.hint}>Tap to start recording</Text>
+        </>
       ) : (
         <>
           <Text style={vo.timer}>{fmt(seconds)}</Text>
           <View style={vo.micOuter}>
-            <Animated.View
-              style={[
-                vo.ring,
-                vo.ring2,
-                r2Style,
-                { backgroundColor: S.orange },
-              ]}
-            />
-            <Animated.View
-              style={[
-                vo.ring,
-                vo.ring1,
-                r1Style,
-                { backgroundColor: S.orange },
-              ]}
-            />
+            <Animated.View style={[vo.ring, vo.ring2, r2Style, { backgroundColor: S.orange }]} />
+            <Animated.View style={[vo.ring, vo.ring1, r1Style, { backgroundColor: S.orange }]} />
             <Pressable style={vo.micBtn} onPress={stopRecording}>
               <Ionicons name="stop" size={28} color="#FFFFFF" />
             </Pressable>
           </View>
-          <Text style={vo.hint}>Tap to stop recording</Text>
+          <Text style={vo.hint}>Tap to stop</Text>
         </>
       )}
       <Pressable onPress={onCancel} style={vo.cancelBtn} hitSlop={12}>
@@ -443,7 +469,6 @@ function LegacyInput({
 
 export default function ModalScreen() {
   const insets = useSafeAreaInsets();
-  const { isPro } = usePro();
   const loggingMode = useUserStore((s) => s.loggingMode);
   const isLegacy = loggingMode === "legacy";
 
@@ -752,22 +777,14 @@ export default function ModalScreen() {
                     const label =
                       m === "text" ? "Type" : m === "voice" ? "Voice" : "Scan";
                     const active = mode === m;
-                    const locked = m !== "text" && !isPro;
                     return (
                       <Pressable
                         key={m}
                         style={[styles.modeTab, active && styles.modeTabActive]}
-                        onPress={() => {
-                          if (locked) {
-                            setVisible(false);
-                            setTimeout(() => router.replace("/pro"), 320);
-                            return;
-                          }
-                          setMode(m);
-                        }}
+                        onPress={() => setMode(m)}
                       >
                         <Ionicons
-                          name={locked ? "lock-closed-outline" : icon}
+                          name={icon}
                           size={15}
                           color={active ? S.orange : S.textMuted}
                         />
@@ -829,11 +846,9 @@ export default function ModalScreen() {
                               )}
                           </View>
                           <View style={styles.previewRow}>
-                            <Text style={styles.previewMerchant}>
+                            <Text style={styles.previewMerchant} numberOfLines={1} ellipsizeMode="tail">
                               {multiCount > 1
-                                ? parsedEntries
-                                    .map((e) => e.merchant)
-                                    .join(", ")
+                                ? parsedEntries.map((e) => e.merchant).join(", ")
                                 : first.merchant}
                             </Text>
                             <View style={styles.previewRight}>
@@ -1133,15 +1148,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
   },
   previewMerchant: {
+    flex: 1,
     fontSize: 17,
     fontWeight: "700",
     color: S.text,
     letterSpacing: -0.3,
   },
-  previewRight: { flexDirection: "row", alignItems: "center", gap: 10 },
-  catBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  previewRight: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
+  catBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, maxWidth: 110 },
   catBadgeText: { fontSize: 12, fontWeight: "600", letterSpacing: 0.1 },
   previewAmount: {
     fontSize: 18,
@@ -1461,11 +1478,13 @@ const vo = StyleSheet.create({
   cancelBtn: { paddingVertical: 4 },
   cancelText: { fontSize: 13, color: S.textMuted, fontWeight: "500" },
   processingWrap: { alignItems: "center", gap: 8, paddingVertical: 28 },
-  processingText: { fontSize: 16, fontWeight: "600", color: S.text },
-  processingNote: {
-    fontSize: 12,
-    color: S.textMuted,
-    fontWeight: "400",
-    textAlign: "center",
+  processingText: { fontSize: 16, fontWeight: "600", color: S.text, textAlign: "center" },
+  retryBtn: {
+    marginTop: 4,
+    backgroundColor: S.orange,
+    borderRadius: 999,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
   },
+  retryText: { fontSize: 14, fontWeight: "700", color: "#FFF" },
 });

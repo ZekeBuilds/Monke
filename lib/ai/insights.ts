@@ -7,6 +7,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { INSIGHTS_SYSTEM } from './prompts/insights';
+import { checkAndRecord } from './rate-limiter';
 
 const API_KEY = process.env.EXPO_PUBLIC_GROQ_API_KEY ?? '';
 const MODEL   = 'llama-3.1-8b-instant';
@@ -89,6 +90,9 @@ export async function generateAIInsights(
   breakdown: { category: string; amount: number; pct: number }[],
 ): Promise<AIInsightsResult> {
   if (!API_KEY) throw new Error('EXPO_PUBLIC_GROQ_API_KEY is not set');
+
+  const allowed = await checkAndRecord('insights');
+  if (!allowed) throw new Error('Daily AI insights limit reached');
 
   const userMessage = buildUserMessage(period, total, vsLast, avgDay, transactions, breakdown);
 
