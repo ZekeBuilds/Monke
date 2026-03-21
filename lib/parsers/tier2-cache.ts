@@ -10,7 +10,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ParsedEntry } from '@/types';
 
-const CACHE_PREFIX = 'monke_t2v2_';
+const CACHE_PREFIX = 'monke_t2v3_';
 
 export async function getCachedEntry(normalized: string): Promise<ParsedEntry | null> {
   try {

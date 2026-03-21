@@ -478,8 +478,6 @@ const bm = StyleSheet.create({
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
 
-  const plan        = useUserStore((s) => s.plan);
-  const setPlan     = useUserStore((s) => s.setPlan);
   const name        = useUserStore((s) => s.displayName) || 'You';
   const storeName   = useUserStore((s) => s.setName);
   const currency    = useUserStore((s) => s.currency);
@@ -499,7 +497,6 @@ export default function SettingsScreen() {
   const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
   const [legalSheet,         setLegalSheet]         = useState<'privacy' | 'terms' | null>(null);
 
-  const isPro = plan === 'pro';
   const initials = name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2) || '?';
 
   const handleSignOut = () => {
@@ -552,26 +549,10 @@ export default function SettingsScreen() {
         </View>
 
         {/* ── Plan card ── */}
-        {!isPro ? (
-          <Pressable style={styles.planCard} onPress={() => router.push('/pro')}>
-            <View style={styles.planLeft}>
-              <View style={styles.planBadge}>
-                <Text style={styles.planBadgeText}>FREE</Text>
-              </View>
-              <Text style={styles.planTitle}>Upgrade to Pro</Text>
-              <Text style={styles.planSub}>AI insights · unlimited history · subscriptions tracker</Text>
-            </View>
-            <View style={styles.planPricing}>
-              <Text style={styles.planPrice}>₱149</Text>
-              <Text style={styles.planPriceSub}>/month</Text>
-            </View>
-          </Pressable>
-        ) : (
-          <View style={styles.proBadgeRow}>
-            <Ionicons name="checkmark-circle" size={16} color={S.orange} />
-            <Text style={styles.proBadgeText}>Pro plan · active</Text>
-          </View>
-        )}
+        <View style={styles.proBadgeRow}>
+          <Ionicons name="checkmark-circle" size={16} color={S.orange} />
+          <Text style={styles.proBadgeText}>All features active</Text>
+        </View>
 
         {/* ── Budget ── */}
         <SectionLabel label="Budget" />
@@ -631,19 +612,6 @@ export default function SettingsScreen() {
           <RowItem icon="document-text-outline"     label="Privacy policy"    chevron onPress={() => setLegalSheet('privacy')} />
           <RowItem icon="shield-checkmark-outline"  label="Terms of service"  chevron onPress={() => setLegalSheet('terms')} />
           <RowItem icon="information-circle-outline" label="Version"          value="1.0.0" last />
-        </View>
-
-        {/* ── Dev (remove before release) ── */}
-        <SectionLabel label="Dev Tools" />
-        <View style={styles.group}>
-          <RowItem
-            icon="construct-outline"
-            label={`Plan: ${plan.toUpperCase()} — tap to toggle`}
-            value={plan === 'pro' ? '✓ Pro' : 'Free'}
-            chevron
-            last
-            onPress={() => setPlan(plan === 'pro' ? 'free' : 'pro')}
-          />
         </View>
 
         {/* ── Account ── */}

@@ -9,6 +9,7 @@
 
 import { aiParseExpense } from '@/lib/ai/index';
 import { getCategoryColor } from '@/constants/categories';
+import { checkAndRecord } from '@/lib/ai/rate-limiter';
 import type { ParsedEntry } from '@/types';
 
 export async function parseWithTier3(
@@ -16,6 +17,12 @@ export async function parseWithTier3(
   defaultAccountId?: string,
 ): Promise<ParsedEntry[] | null> {
   try {
+    const allowed = await checkAndRecord('parse');
+    if (!allowed) {
+      console.warn('[Tier3] Daily AI parse limit reached — skipping AI call');
+      return null;
+    }
+
     const results = await aiParseExpense(rawInput);
     if (!results || results.length === 0) return null;
 
