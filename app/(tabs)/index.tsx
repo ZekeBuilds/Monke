@@ -26,6 +26,7 @@ import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useTransactionStore } from '@/stores/transaction-store';
 import { useSubscriptionStore } from '@/stores/subscription-store';
+import { useDebtStore } from '@/stores/debt-store';
 import type { BudgetPeriod, Transaction } from '@/types';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -238,6 +239,43 @@ function TransactionRow({ item, isLast }: { item: Transaction; isLast: boolean }
   );
 }
 
+// ─── Forecast Card ────────────────────────────────────────────────────────────
+
+function ForecastCard() {
+  const { projectedTotal, projectedOverBy, limit, daysElapsed, period, spent } = useSafeToSpend();
+
+  // Only meaningful for Weekly/Monthly with at least 2 days of data
+  if (period === 'Daily' || daysElapsed < 2 || spent === 0 || limit === 0) return null;
+
+  const isOver   = projectedOverBy > 0;
+  const absOver  = Math.abs(projectedOverBy);
+  const pct      = Math.round((absOver / limit) * 100);
+
+  return (
+    <View style={[styles.card, isOver && { borderColor: S.orangeBorder }]}>
+      <Ionicons
+        name={isOver ? 'trending-up-outline' : 'trending-down-outline'}
+        size={18}
+        color={isOver ? S.orange : S.green}
+        style={{ marginRight: 2 }}
+      />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.cardTitle}>
+          {isOver ? 'Projected over budget' : 'Projected under budget'}
+        </Text>
+        <Text style={styles.cardSub}>
+          {fmt(projectedTotal)} by end of {period.toLowerCase()} · {pct}% {isOver ? 'over' : 'under'}
+        </Text>
+      </View>
+      <View style={styles.cardRight}>
+        <Text style={[styles.cardAmount, { color: isOver ? S.orange : S.green }]}>
+          {isOver ? '+' : '−'}{fmt(absOver)}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 // ─── Subscriptions Card ───────────────────────────────────────────────────────
 
 function SubscriptionsCard() {
@@ -267,6 +305,55 @@ function SubscriptionsCard() {
         {active.length > 0 && <Text style={styles.cardAmountSub}>this month</Text>}
       </View>
       <Ionicons name="chevron-forward" size={14} color={S.textMuted} />
+    </Pressable>
+  );
+}
+
+// ─── Utang Card ───────────────────────────────────────────────────────────────
+
+function UtangCard() {
+  const debts            = useDebtStore((s) => s.debts);
+  const getTotalOwedToMe = useDebtStore((s) => s.getTotalOwedToMe);
+  const getTotalIOwe     = useDebtStore((s) => s.getTotalIOwe);
+
+  const active   = debts.filter((d) => !d.settled);
+  const owedToMe = getTotalOwedToMe();
+  const iOwe     = getTotalIOwe();
+  const hasDebts = active.length > 0;
+
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.utangCard, pressed && { opacity: 0.75 }]}
+      onPress={() => router.push('/debts' as any)}
+    >
+      {/* Title row */}
+      <View style={styles.utangTitleRow}>
+        <Ionicons name="people-outline" size={14} color={S.textSub} />
+        <Text style={styles.utangTitle}>Utang</Text>
+        {hasDebts && (
+          <View style={styles.utangBadge}>
+            <Text style={styles.utangBadgeText}>{active.length}</Text>
+          </View>
+        )}
+        <Ionicons name="chevron-forward" size={13} color={S.textMuted} style={{ marginLeft: 'auto' }} />
+      </View>
+
+      {/* Amounts split */}
+      <View style={styles.utangSplit}>
+        <View style={styles.utangSplitItem}>
+          <Text style={styles.utangSplitLabel}>to collect</Text>
+          <Text style={[styles.utangSplitAmt, owedToMe > 0 ? { color: S.green } : { color: S.textMuted }]}>
+            {owedToMe > 0 ? fmt(owedToMe) : '—'}
+          </Text>
+        </View>
+        <View style={styles.utangSplitDivider} />
+        <View style={styles.utangSplitItem}>
+          <Text style={styles.utangSplitLabel}>to pay</Text>
+          <Text style={[styles.utangSplitAmt, iOwe > 0 ? { color: S.red } : { color: S.textMuted }]}>
+            {iOwe > 0 ? fmt(iOwe) : '—'}
+          </Text>
+        </View>
+      </View>
     </Pressable>
   );
 }
@@ -314,7 +401,11 @@ export default function HomeScreen() {
 
         <HeroCard onEditBudget={() => setEditBudgetVisible(true)} />
 
+        <ForecastCard />
+
         <SubscriptionsCard />
+
+        <UtangCard />
 
         {/* Recent */}
         <View style={styles.sectionHeader}>
@@ -522,6 +613,69 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
 
+
+  // Utang card
+  utangCard: {
+    backgroundColor: S.bgSurface,
+    borderRadius: S.radiusLg,
+    paddingHorizontal: 16,
+    paddingTop: 13,
+    paddingBottom: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
+    gap: 10,
+  },
+  utangTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  utangTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: S.textSub,
+  },
+  utangBadge: {
+    backgroundColor: S.orange,
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 5,
+  },
+  utangBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  utangSplit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 0,
+  },
+  utangSplitItem: {
+    flex: 1,
+    gap: 2,
+  },
+  utangSplitDivider: {
+    width: 1,
+    height: 32,
+    backgroundColor: S.border,
+    marginHorizontal: 14,
+  },
+  utangSplitLabel: {
+    fontSize: 11,
+    color: S.textMuted,
+    fontWeight: '500',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+  utangSplitAmt: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
 
   // Insight
   insightCard: {

@@ -98,6 +98,14 @@ export default function RootLayout() {
           name="ai-chat"
           options={{ headerShown: false, animation: "slide_from_right" }}
         />
+        <Stack.Screen
+          name="wrapped"
+          options={{ headerShown: false, animation: "slide_from_bottom" }}
+        />
+        <Stack.Screen
+          name="debts"
+          options={{ headerShown: false, animation: "slide_from_right" }}
+        />
       </Stack>
       <StatusBar style="dark" />
     </ConvexProvider>
