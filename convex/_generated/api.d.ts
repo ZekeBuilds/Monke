@@ -9,6 +9,14 @@
  */
 
 import type * as accounts from "../accounts.js";
+import type * as actions_parseEntry from "../actions/parseEntry.js";
+import type * as actions_prompts_insights from "../actions/prompts/insights.js";
+import type * as actions_prompts_parseExpense from "../actions/prompts/parseExpense.js";
+import type * as actions_prompts_wrapped from "../actions/prompts/wrapped.js";
+import type * as actions_scanReceipt from "../actions/scanReceipt.js";
+import type * as actions_transcribeAudio from "../actions/transcribeAudio.js";
+import type * as actions_weeklyRecap from "../actions/weeklyRecap.js";
+import type * as actions_wrapped from "../actions/wrapped.js";
 import type * as budgets from "../budgets.js";
 import type * as merchantCache from "../merchantCache.js";
 import type * as profiles from "../profiles.js";
@@ -23,6 +31,14 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   accounts: typeof accounts;
+  "actions/parseEntry": typeof actions_parseEntry;
+  "actions/prompts/insights": typeof actions_prompts_insights;
+  "actions/prompts/parseExpense": typeof actions_prompts_parseExpense;
+  "actions/prompts/wrapped": typeof actions_prompts_wrapped;
+  "actions/scanReceipt": typeof actions_scanReceipt;
+  "actions/transcribeAudio": typeof actions_transcribeAudio;
+  "actions/weeklyRecap": typeof actions_weeklyRecap;
+  "actions/wrapped": typeof actions_wrapped;
   budgets: typeof budgets;
   merchantCache: typeof merchantCache;
   profiles: typeof profiles;

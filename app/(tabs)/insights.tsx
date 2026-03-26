@@ -628,23 +628,7 @@ export default function InsightsScreen() {
 
         {/* ── AI → Trend → Breakdown → Personality → Tips ── */}
 
-        <Pressable
-              style={({ pressed }) => [
-                styles.chatCard,
-                pressed && { opacity: 0.85 },
-              ]}
-              onPress={() => router.push("/ai-chat" as any)}
-            >
-              <View style={{ flex: 1, gap: 3 }}>
-                <Text style={styles.chatTitle}>Chat with Monke AI</Text>
-                <Text style={styles.chatSub}>
-                  Ask anything about your spending
-                </Text>
-              </View>
-              <Text style={styles.chatArrow}>→</Text>
-            </Pressable>
-
-            <SectionHeader title="Spending Trend" />
+<SectionHeader title="Spending Trend" />
             <View style={styles.card}>
               <TrendChart trend={data.trend} />
             </View>

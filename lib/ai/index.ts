@@ -1,17 +1,15 @@
-/**
- * Model-agnostic AI wrapper.
- *
- * Dev:  Groq (free tier ~14,400 RPD, gemma2-9b-it)
- * Prod: Will route through Convex Action so keys stay server-side.
- *
- * Swap providers here without touching any other code.
- */
+import { ConvexHttpClient } from 'convex/browser';
+import { api } from '../../convex/_generated/api';
 
-import { parseWithGroq, type GroqParseResult } from './providers/groq';
+export type AIParseResult = {
+  merchant: string;
+  category: string;
+  amount: number;
+  type: 'expense' | 'income';
+};
 
-export type AIParseResult = GroqParseResult;
+const convex = new ConvexHttpClient(process.env.EXPO_PUBLIC_CONVEX_URL!);
 
 export async function aiParseExpense(input: string): Promise<AIParseResult[]> {
-  // In prod, this will be: return convexAction('parseEntry', { input });
-  return parseWithGroq(input);
+  return convex.action(api.actions.parseEntry.parseEntry, { input });
 }
