@@ -28,6 +28,7 @@ export async function hasNotificationPermission(): Promise<boolean> {
 /**
  * Configure how notifications appear while app is foregrounded.
  * Call once at app startup.
+ * Also sets up Android notification channels (required for Android 8+).
  */
 export function configureNotificationHandler() {
   Notifications.setNotificationHandler({
@@ -39,4 +40,27 @@ export function configureNotificationHandler() {
       shouldShowList:   true,
     }),
   });
+
+  if (Platform.OS === 'android') {
+    Notifications.setNotificationChannelAsync('default', {
+      name: 'General',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#FF8C00',
+    });
+    Notifications.setNotificationChannelAsync('budget', {
+      name: 'Budget Alerts',
+      importance: Notifications.AndroidImportance.HIGH,
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#FF8C00',
+    });
+    Notifications.setNotificationChannelAsync('subscriptions', {
+      name: 'Subscription Reminders',
+      importance: Notifications.AndroidImportance.DEFAULT,
+    });
+    Notifications.setNotificationChannelAsync('recap', {
+      name: 'Weekly Recap',
+      importance: Notifications.AndroidImportance.DEFAULT,
+    });
+  }
 }

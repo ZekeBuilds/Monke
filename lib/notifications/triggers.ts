@@ -47,13 +47,14 @@ async function schedule(
   title: string,
   body: string,
   triggerDate: Date,
+  channelId = 'default',
 ) {
   const seconds = Math.round(msUntil(triggerDate) / 1000);
   if (seconds < 60) return; // too soon — skip
 
   await Notifications.scheduleNotificationAsync({
     identifier: id,
-    content: { title, body, sound: false },
+    content: { title, body, sound: false, android: { channelId } },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds, repeats: false },
   });
 }
@@ -92,6 +93,7 @@ async function scheduleBudgetWarnings() {
         `${budget.category} budget at ${Math.round(pct * 100)}%`,
         `You've spent ₱${Math.round(spent).toLocaleString('en-PH')} of your ₱${budget.limit.toLocaleString('en-PH')} limit.`,
         triggerDate,
+        'budget',
       );
     } else {
       await cancelById(id);
@@ -120,6 +122,7 @@ async function scheduleSubscriptionReminders() {
         `${sub.name} renews tomorrow`,
         `₱${sub.amount.toLocaleString('en-PH')} will be charged from your account.`,
         reminderDate,
+        'subscriptions',
       );
     } else {
       await cancelById(id);
@@ -141,6 +144,7 @@ async function scheduleWeeklyRecap() {
     'Your weekly recap is ready 📊',
     'See where your money went this week.',
     nextSundayAt(9),
+    'recap',
   );
 }
 

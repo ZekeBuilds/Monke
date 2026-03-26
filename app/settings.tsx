@@ -120,10 +120,6 @@ const PRIVACY_POLICY = [
     body: 'We may collect anonymous, non-identifiable usage analytics (e.g. app crashes, feature usage counts) to improve the app. This data cannot be linked to you or your financial activity.',
   },
   {
-    heading: 'Third-Party Services',
-    body: 'Monke uses RevenueCat to process subscription payments. Payment information is handled entirely by RevenueCat and Apple/Google — Fourpixels never sees your card or billing details.',
-  },
-  {
     heading: 'Data Deletion',
     body: 'You can delete all your local data at any time by uninstalling the app. Pro users can delete their synced data from Settings → Delete account.',
   },
@@ -143,12 +139,8 @@ const TERMS_OF_SERVICE = [
     body: 'Monke is a personal expense tracking app developed by Fourpixels. It is provided "as is" for personal, non-commercial use. We reserve the right to modify, suspend, or discontinue the service at any time.',
   },
   {
-    heading: 'Free & Pro Plans',
-    body: 'Monke offers a free tier with core features and a Pro tier with advanced features (AI insights, unlimited history, cross-device sync, and more). Pro subscriptions are billed monthly, yearly, or as a one-time lifetime purchase through the App Store or Google Play.',
-  },
-  {
-    heading: 'Subscriptions & Refunds',
-    body: 'Subscriptions auto-renew unless cancelled at least 24 hours before the end of the billing period. Refunds are handled by Apple or Google according to their respective policies. Fourpixels does not process refunds directly.',
+    heading: 'Paid App',
+    body: 'Monke is a paid app — a one-time purchase grants you full access to all features with no recurring charges. Refunds are handled by Google Play according to their refund policy. Fourpixels does not process refunds directly.',
   },
   {
     heading: 'Your Data',
