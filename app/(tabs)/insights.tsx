@@ -718,6 +718,19 @@ export default function InsightsScreen() {
               sub={aiLoading ? "Generating..." : "What to do"}
             />
         <AITipsCard tips={aiTips} />
+
+        {/* Year in Review */}
+        <Pressable
+          style={({ pressed }) => [styles.wrappedBtn, pressed && { opacity: 0.85 }]}
+          onPress={() => router.push('/wrapped' as any)}
+        >
+          <Text style={styles.wrappedBtnEmoji}>🎁</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.wrappedBtnTitle}>{new Date().getFullYear()} Wrapped</Text>
+            <Text style={styles.wrappedBtnSub}>Your year in spending, visualized</Text>
+          </View>
+          <Text style={styles.chatArrow}>→</Text>
+        </Pressable>
       </ScrollView>
 
       <ShareModal
@@ -1239,5 +1252,28 @@ const styles = StyleSheet.create({
     fontSize: 18,
     color: S.orange,
     fontWeight: "500",
+  },
+  wrappedBtn: {
+    backgroundColor: S.bgDark,
+    borderRadius: S.radiusLg,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  wrappedBtnEmoji: {
+    fontSize: 24,
+  },
+  wrappedBtnTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+  },
+  wrappedBtnSub: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.6)',
+    fontWeight: '400',
   },
 });

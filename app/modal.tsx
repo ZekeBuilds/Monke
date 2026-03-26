@@ -45,6 +45,8 @@ import { saveTransaction } from "@/lib/storage/transactions";
 import { scheduleAllNotifications } from "@/lib/notifications/triggers";
 import { useAccountStore } from "@/stores/account-store";
 import { useUserStore } from "@/stores/user-store";
+import { useDebtStore } from "@/stores/debt-store";
+import { looksLikeUtang, parseUtang } from "@/lib/parsers/utang-parser";
 import type { ParsedEntry, InputMode } from "@/types";
 
 type TxType = "expense" | "income";
@@ -504,6 +506,7 @@ export default function ModalScreen() {
   }, []);
 
   const accounts = useAccountStore((s) => s.accounts);
+  const addDebt  = useDebtStore((s) => s.addDebt);
   const parseSeq = useRef(0); // incremented each time we fire a parse; stale results are discarded
 
   // Default to first account
@@ -591,6 +594,14 @@ export default function ModalScreen() {
       setTxType("expense");
     }
 
+    // Utang auto-type: i_owe = I received money (income), owed_to_me = I gave (expense)
+    if (looksLikeUtang(lower)) {
+      const utang = parseUtang(lower);
+      if (utang) {
+        setTxType(utang.direction === 'i_owe' ? 'income' : 'expense');
+      }
+    }
+
     // Account detection — update chip in real-time (longest name wins)
     const sorted = [...accounts].sort((a, b) => b.name.length - a.name.length);
     for (const acc of sorted) {
@@ -652,6 +663,25 @@ export default function ModalScreen() {
       }
     }
 
+    // ── Utang detection ─────────────────────────────────────────────────────
+    // If the input looks like an utang, also create a debt record.
+    // i_owe   → user received money → income transaction
+    // owed_to_me → user gave money  → expense transaction
+    const rawForUtang = isLegacy ? legacyDesc : text;
+    if (looksLikeUtang(rawForUtang)) {
+      const utang = parseUtang(rawForUtang);
+      if (utang) {
+        addDebt({
+          direction: utang.direction,
+          person:    utang.person,
+          amount:    utang.amount,
+          reason:    utang.reason,
+          date:      Date.now(),
+          accountId: selectedAccountId ?? undefined,
+        });
+      }
+    }
+
     scheduleAllNotifications().catch(() => null);
     setLogged(true);
     setTimeout(() => {
@@ -667,6 +697,7 @@ export default function ModalScreen() {
     text,
     txType,
     selectedAccountId,
+    addDebt,
   ]);
 
   const handleVoiceResult = useCallback(

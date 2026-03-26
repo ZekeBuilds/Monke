@@ -148,6 +148,39 @@ export function parseWithTier1(
   // but also handles "₱150 jollibee" (amount at start)
   const amount = amounts[amounts.length - 1];
 
+  // ── 2.5. Utang (loan) detection ───────────────────────────────────────────
+  // Must run after amount extraction. Intercepts before merchant lookup.
+  // "utang ko kay Jake 500"  → i_owe   → income  (Jake gave me money)
+  // "utang sa si Jake 500"   → owed    → expense (I gave Jake money)
+  // "utang kay jake 500"     → owed    → expense (default direction)
+  if (/\butang\b/.test(normalized)) {
+    const isIOwe = /\butang ko\b|\bi owe\b/.test(normalized);
+    const personText = normalized
+      .replace(/\butang\s*ko?\b/gi, '')
+      .replace(/\bi\s+owe\b/gi, '')
+      .replace(AMOUNT_RE, '')
+      .replace(/\b(sa|si|ni|kay|ng|ang|na|ko|mo)\b/gi, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    const firstName  = personText.split(/\s+/).find(Boolean) ?? '';
+    const personName = firstName
+      ? firstName.charAt(0).toUpperCase() + firstName.slice(1)
+      : (isIOwe ? 'Loan received' : 'Loan given');
+
+    return {
+      merchant:   personName,
+      category:   'Transfer',
+      amount,
+      quantity:   1,
+      type:       isIOwe ? 'income' : 'expense',
+      date:       Date.now(),
+      accountId:  defaultAccountId,
+      color:      getCategoryColor('Transfer'),
+      parseTier:  1,
+      confidence: 0.85,
+    };
+  }
+
   // ── 3. Resolve merchant ───────────────────────────────────────────────────
   const merchantEntry = resolveMerchant(normalized);
 
