@@ -36,23 +36,33 @@ function useDragSheet(onClose: () => void) {
 
   const panHandlers = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gs) =>
-        gs.dy > 8 && Math.abs(gs.dy) > Math.abs(gs.dx),
+      // Claim gesture immediately so sheet tracks finger from the first pixel
+      onStartShouldSetPanResponder: () => true,
       onPanResponderMove: (_, gs) => {
         if (gs.dy > 0) translateY.setValue(gs.dy);
       },
       onPanResponderRelease: (_, gs) => {
         if (gs.dy > 80 || gs.vy > 0.8) {
-          translateY.setValue(0);
-          onClose();
+          // Slide sheet off the bottom, then close
+          // Don't setValue(0) here — animationType="none" so no second animation
+          Animated.timing(translateY, {
+            toValue: 600,
+            duration: 220,
+            useNativeDriver: true,
+          }).start(() => { onClose(); });
         } else {
-          Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start();
+          Animated.spring(translateY, {
+            toValue: 0,
+            useNativeDriver: true,
+            tension: 80,
+            friction: 12,
+          }).start();
         }
       },
     }),
   ).current.panHandlers;
 
-  const reset = useCallback(() => translateY.setValue(0), [translateY]);
+  const reset = useCallback(() => { translateY.stopAnimation(); translateY.setValue(0); }, [translateY]);
 
   return { translateY, panHandlers, reset };
 }
@@ -124,7 +134,12 @@ function AddDebtModal({
   const { translateY, panHandlers, reset } = useDragSheet(onClose);
 
   useEffect(() => {
-    if (visible && defaultAccount) setAccountId(defaultAccount.id);
+    if (visible) {
+      if (defaultAccount) setAccountId(defaultAccount.id);
+      // Spring the sheet in from below (replaces animationType="slide")
+      translateY.setValue(400);
+      Animated.spring(translateY, { toValue: 0, tension: 65, friction: 12, useNativeDriver: true }).start();
+    }
   }, [visible]);
 
   const handleInputChange = useCallback((text: string) => {
@@ -165,9 +180,11 @@ function AddDebtModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={am.kav}>
-        <Animated.View style={[am.sheet, { transform: [{ translateY }] }]}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={handleClose}>
+      <View style={am.overlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <Animated.View style={[am.sheet, { transform: [{ translateY }] }]}>
           <View style={am.handleArea} {...panHandlers}>
             <View style={am.handle} />
           </View>
@@ -262,8 +279,9 @@ function AddDebtModal({
               <Text style={am.saveText}>Save</Text>
             </Pressable>
           </View>
-        </Animated.View>
-      </KeyboardAvoidingView>
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -293,6 +311,9 @@ function PayModal({
     if (debt) {
       const acc = useAccountStore.getState();
       setPayAccountId(debt.accountId ?? acc.getDefault()?.id ?? accounts[0]?.id ?? '');
+      // Spring the sheet in from below
+      translateY.setValue(400);
+      Animated.spring(translateY, { toValue: 0, tension: 65, friction: 12, useNativeDriver: true }).start();
     }
   }, [debt?.id]);
 
@@ -359,9 +380,11 @@ function PayModal({
   const paidPct = debt.amount > 0 ? paid / debt.amount : 0;
 
   return (
-    <Modal visible={!!debt} transparent animationType="slide" onRequestClose={handleClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={am.kav}>
-        <Animated.View style={[am.sheet, { transform: [{ translateY }] }]}>
+    <Modal visible={!!debt} transparent animationType="none" onRequestClose={handleClose}>
+      <View style={am.overlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <Animated.View style={[am.sheet, { transform: [{ translateY }] }]}>
           <View style={am.handleArea} {...panHandlers}>
             <View style={am.handle} />
           </View>
@@ -419,15 +442,16 @@ function PayModal({
 
           {/* Actions */}
           <View style={am.btnRow}>
-            <Pressable style={({ pressed }) => [am.cancelBtn, pressed && { opacity: 0.6 }]} onPress={handleFullSettle}>
-              <Text style={am.cancelText}>Mark Settled</Text>
+            <Pressable style={({ pressed }) => [am.cancelBtn, pressed && { opacity: 0.6 }]} onPress={handleClose}>
+              <Text style={am.cancelText}>Cancel</Text>
             </Pressable>
             <Pressable style={({ pressed }) => [am.saveBtn, pressed && { opacity: 0.85 }]} onPress={handlePay}>
               <Text style={am.saveText}>Record Payment</Text>
             </Pressable>
           </View>
-        </Animated.View>
-      </KeyboardAvoidingView>
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -684,7 +708,7 @@ const sc = StyleSheet.create({
 // ─── Shared modal styles ──────────────────────────────────────────────────────
 
 const am = StyleSheet.create({
-  kav:  { flex: 1, justifyContent: 'flex-end' },
+  overlay: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: S.bgSurface, borderTopLeftRadius: 28, borderTopRightRadius: 28,
     paddingHorizontal: 20, paddingBottom: 36, gap: 12,

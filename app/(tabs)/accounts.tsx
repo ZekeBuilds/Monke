@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -47,7 +47,11 @@ function AddAccountSheet({
   const [color,   setColor]   = useState(S.dotBlue);
 
   const reset = () => { setName(''); setBalance(''); setColor(S.dotBlue); };
-  const handleClose = () => { reset(); onClose(); };
+  const handleClose = () => { translateY.stopAnimation(); translateY.setValue(0); reset(); onClose(); };
+
+  useEffect(() => {
+    if (visible) { translateY.stopAnimation(); translateY.setValue(0); }
+  }, [visible]);
 
   const handleAdd = () => {
     const amount = parseFloat(balance.replace(/[^0-9.]/g, '')) || 0;
@@ -168,7 +172,11 @@ function AccountDetailSheet({
   const [editBal,   setEditBal]   = useState('');
 
   const resetForm = () => { setNote(''); setAmount(''); setAddOpen(false); setTxType('expense'); };
-  const handleClose = () => { resetForm(); setIsEditing(false); onClose(); };
+  const handleClose = () => { translateY.stopAnimation(); translateY.setValue(0); resetForm(); setIsEditing(false); onClose(); };
+
+  useEffect(() => {
+    if (account) { translateY.stopAnimation(); translateY.setValue(0); }
+  }, [account?.id]);
 
   const translateY = useRef(new Animated.Value(0)).current;
   const pan = useRef(PanResponder.create({

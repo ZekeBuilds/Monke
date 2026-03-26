@@ -17,7 +17,7 @@ import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
 import type { BudgetPeriod } from '@/types';
 
-const TOTAL_STEPS = 3;
+const TOTAL_STEPS = 5;
 
 // ─── Animated Progress Bar ────────────────────────────────────────────────────
 
@@ -231,7 +231,73 @@ function BudgetStep({
   );
 }
 
-// ─── Step 3: Notifications ────────────────────────────────────────────────────
+// ─── Step 3: Subscriptions count toward budget ────────────────────────────────
+
+function SubsCountStep({ onNext }: { onNext: (count: boolean) => void }) {
+  return (
+    <View style={s.stepWrap}>
+      <View style={s.headingBlock}>
+        <Text style={s.heading}>Subs &{'\n'}budget?</Text>
+        <Text style={s.sub}>
+          Should subscriptions like Netflix and Spotify count toward your spending budget?
+        </Text>
+      </View>
+
+      <View style={s.choiceList}>
+        <Pressable style={s.choiceCard} onPress={() => onNext(true)}>
+          <View style={s.choiceTop}>
+            <Text style={s.choiceTitle}>Yes, include them</Text>
+            <Text style={s.choiceEmoji}>📊</Text>
+          </View>
+          <Text style={s.choiceSub}>Subscription charges reduce your available budget.</Text>
+        </Pressable>
+        <Pressable style={s.choiceCard} onPress={() => onNext(false)}>
+          <View style={s.choiceTop}>
+            <Text style={s.choiceTitle}>No, track separately</Text>
+            <Text style={s.choiceEmoji}>🗂️</Text>
+          </View>
+          <Text style={s.choiceSub}>Subscriptions are tracked on their own, budget stays clean.</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+// ─── Step 4: Logging mode ─────────────────────────────────────────────────────
+
+function LoggingModeStep({ onNext }: { onNext: (mode: 'smart' | 'legacy') => void }) {
+  return (
+    <View style={s.stepWrap}>
+      <View style={s.headingBlock}>
+        <Text style={s.heading}>How do you{'\n'}want to log?</Text>
+        <Text style={s.sub}>You can change this anytime in settings.</Text>
+      </View>
+
+      <View style={s.choiceList}>
+        <Pressable style={s.choiceCard} onPress={() => onNext('smart')}>
+          <View style={s.choiceTop}>
+            <Text style={s.choiceTitle}>Smart</Text>
+            <Text style={s.choiceEmoji}>✦</Text>
+          </View>
+          <Text style={s.choiceSub}>
+            Type naturally — "jollibee 150, grab 90" — and AI parses everything for you.
+          </Text>
+        </Pressable>
+        <Pressable style={s.choiceCard} onPress={() => onNext('legacy')}>
+          <View style={s.choiceTop}>
+            <Text style={s.choiceTitle}>Manual</Text>
+            <Text style={s.choiceEmoji}>📝</Text>
+          </View>
+          <Text style={s.choiceSub}>
+            Fill in the merchant, amount, and category yourself. Classic and simple.
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+// ─── Step 5: Notifications ────────────────────────────────────────────────────
 
 const NOTIFS = [
   { title: 'Budget alerts',            desc: 'Know when you\'re close to your limit before it\'s too late.' },
@@ -358,23 +424,32 @@ function ProStep({ onFinish }: { onFinish: (pro: boolean) => void }) {
 
 export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
-  const [step,         setStep]         = useState(0);
-  const [name,         setName]         = useState('');
-  const [period,       setPeriod]       = useState<BudgetPeriod>('Monthly');
-  const [budget,       setBudget]       = useState(15000);
-  const [notifEnabled, setNotifEnabled] = useState(true);
+  const [step,           setStep]           = useState(0);
+  const [name,           setName]           = useState('');
+  const [period,         setPeriod]         = useState<BudgetPeriod>('Monthly');
+  const [budget,         setBudget]         = useState(15000);
+  const [subsCount,      setSubsCount]      = useState(false);
+  const [loggingModeVal, setLoggingModeVal] = useState<'smart' | 'legacy'>('smart');
 
-  const { setName: saveUserName, setNotifications, completeOnboarding } = useUserStore();
+  const {
+    setName: saveUserName,
+    setNotifications,
+    setSubsCountTowardBudget,
+    setLoggingMode,
+    completeOnboarding,
+  } = useUserStore();
   const { setGlobalPeriod, setGlobalLimit } = useBudgetStore();
 
   const goNext = () => setStep(i => i + 1);
   const goBack = () => setStep(i => Math.max(i - 1, 0));
 
-  const handleFinish = () => {
+  const handleFinish = (notifEnabled: boolean) => {
     saveUserName(name);
     setNotifications(notifEnabled);
     setGlobalPeriod(period);
     setGlobalLimit(budget);
+    setSubsCountTowardBudget(subsCount);
+    setLoggingMode(loggingModeVal);
     completeOnboarding();
     router.replace('/(tabs)');
   };
@@ -400,8 +475,8 @@ export default function OnboardingScreen() {
         <Pressable
           onPress={goNext}
           hitSlop={16}
-          style={[s.navBtn, s.navBtnRight, (step === 0 || step >= 2) && s.navBtnHidden]}
-          disabled={step === 0 || step >= 2}
+          style={[s.navBtn, s.navBtnRight, (step === 0 || step >= 4) && s.navBtnHidden]}
+          disabled={step === 0 || step >= 4}
         >
           <Text style={s.skipLabel}>Skip</Text>
         </Pressable>
@@ -419,7 +494,13 @@ export default function OnboardingScreen() {
           />
         )}
         {step === 2 && (
-          <NotifStep onNext={(enabled) => { setNotifEnabled(enabled); handleFinish(); }} />
+          <SubsCountStep onNext={(count) => { setSubsCount(count); goNext(); }} />
+        )}
+        {step === 3 && (
+          <LoggingModeStep onNext={(mode) => { setLoggingModeVal(mode); goNext(); }} />
+        )}
+        {step === 4 && (
+          <NotifStep onNext={(enabled) => { handleFinish(enabled); }} />
         )}
       </View>
     </View>
@@ -658,7 +739,42 @@ const s = StyleSheet.create({
     fontWeight: '400',
   },
 
-  // ─── Step 3: Notifications ──────────────────────────────────────────
+  // ─── Steps 3–4: Choice cards (subs / logging) ───────────────────────
+
+  choiceList: {
+    gap: 12,
+  },
+  choiceCard: {
+    backgroundColor: S.bgSurface,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: S.border,
+    padding: 20,
+    gap: 8,
+    ...S.shadowSm,
+  },
+  choiceTop: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+  },
+  choiceTitle: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: S.text,
+    letterSpacing: -0.3,
+  },
+  choiceEmoji: {
+    fontSize: 22,
+  },
+  choiceSub: {
+    fontSize: 14,
+    color: S.textSub,
+    lineHeight: 22,
+    fontWeight: '400' as const,
+  },
+
+  // ─── Step 5: Notifications ───────────────────────────────────────────
 
   notifList: {
     gap: 0,
