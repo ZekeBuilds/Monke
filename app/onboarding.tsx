@@ -12,12 +12,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { S } from '@/constants/theme';
 import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
-import type { BudgetPeriod } from '@/types';
+import { useAccountStore } from '@/stores/account-store';
+import type { BudgetPeriod, AccountType } from '@/types';
 
-const TOTAL_STEPS = 5;
+const TOTAL_STEPS = 6;
 
 // ─── Animated Progress Bar ────────────────────────────────────────────────────
 
@@ -297,7 +299,203 @@ function LoggingModeStep({ onNext }: { onNext: (mode: 'smart' | 'legacy') => voi
   );
 }
 
-// ─── Step 5: Notifications ────────────────────────────────────────────────────
+// ─── Step 5: Accounts ─────────────────────────────────────────────────────────
+
+type PresetEntry = {
+  id:       string;
+  name:     string;
+  color:    string;
+  type:     AccountType;
+  included: boolean;
+  balance:  string;
+};
+
+type CustomEntry = {
+  id:      string;
+  name:    string;
+  color:   string;
+  balance: string;
+};
+
+export type AccountSetupResult = {
+  presets: PresetEntry[];
+  custom:  CustomEntry[];
+};
+
+const PRESET_ENTRIES: Omit<PresetEntry, 'included' | 'balance'>[] = [
+  { id: 'cash',  name: 'Cash',  color: S.dotGreen,  type: 'cash'   },
+  { id: 'gcash', name: 'GCash', color: S.dotBlue,   type: 'wallet' },
+  { id: 'maya',  name: 'Maya',  color: S.dotPurple, type: 'wallet' },
+];
+
+const PALETTE = [S.dotGreen, S.dotBlue, S.dotPurple, S.dotAmber, S.dotRed, S.orange, S.dotGray];
+
+function acctUid() {
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+function AccountsStep({ onNext }: { onNext: (result: AccountSetupResult) => void }) {
+  const [presets,   setPresets]   = useState<PresetEntry[]>(
+    PRESET_ENTRIES.map(a => ({ ...a, included: true, balance: '' }))
+  );
+  const [custom,    setCustom]    = useState<CustomEntry[]>([]);
+  const [showAdd,   setShowAdd]   = useState(false);
+  const [newName,   setNewName]   = useState('');
+  const [newBal,    setNewBal]    = useState('');
+  const [newColor,  setNewColor]  = useState(PALETTE[0]);
+
+  const toggle = (id: string) =>
+    setPresets(p => p.map(a => a.id === id ? { ...a, included: !a.included } : a));
+
+  const setBal = (id: string, v: string) =>
+    setPresets(p => p.map(a => a.id === id ? { ...a, balance: v.replace(/[^0-9.]/g, '') } : a));
+
+  const addCustom = () => {
+    if (!newName.trim()) return;
+    setCustom(c => [...c, {
+      id: acctUid(),
+      name: newName.trim(),
+      color: newColor,
+      balance: newBal.replace(/[^0-9.]/g, ''),
+    }]);
+    setNewName(''); setNewBal(''); setNewColor(PALETTE[0]); setShowAdd(false);
+  };
+
+  return (
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={s.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        <View style={s.headingBlock}>
+          <Text style={s.heading}>Your{'\n'}accounts.</Text>
+          <Text style={s.sub}>
+            Set starting balances so Monke knows where you stand. Tap to exclude any you don't use.
+          </Text>
+        </View>
+
+        {/* Preset + custom account rows */}
+        <View style={s.acctList}>
+          {presets.map(entry => (
+            <Pressable
+              key={entry.id}
+              onPress={() => toggle(entry.id)}
+              style={[s.acctRow, !entry.included && s.acctRowOff]}
+            >
+              <View style={[s.acctDot, { backgroundColor: entry.color }]} />
+              <Text style={[s.acctName, !entry.included && s.acctNameOff]}>{entry.name}</Text>
+              <View style={{ flex: 1 }} />
+              {entry.included && (
+                <Pressable onPress={e => e.stopPropagation()} style={s.acctBalWrap}>
+                  <Text style={s.acctPeso}>₱</Text>
+                  <TextInput
+                    style={s.acctBalInput}
+                    placeholder="0"
+                    placeholderTextColor={S.textMuted}
+                    value={entry.balance}
+                    onChangeText={v => setBal(entry.id, v)}
+                    keyboardType="decimal-pad"
+                  />
+                </Pressable>
+              )}
+              <View style={[s.acctCheck, entry.included && s.acctCheckActive]}>
+                {entry.included && <View style={s.acctCheckInner} />}
+              </View>
+            </Pressable>
+          ))}
+
+          {custom.map(c => (
+            <View key={c.id} style={s.acctRow}>
+              <View style={[s.acctDot, { backgroundColor: c.color }]} />
+              <Text style={s.acctName}>{c.name}</Text>
+              <View style={{ flex: 1 }} />
+              <Text style={s.acctCustomBal}>
+                ₱{parseFloat(c.balance || '0').toLocaleString('en-PH')}
+              </Text>
+              <Pressable
+                onPress={() => setCustom(cc => cc.filter(x => x.id !== c.id))}
+                hitSlop={12}
+                style={s.acctRemove}
+              >
+                <Ionicons name="close" size={14} color={S.textMuted} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+
+        {/* Add account */}
+        {showAdd ? (
+          <View style={s.addCard}>
+            <View style={s.paletteRow}>
+              {PALETTE.map(color => (
+                <Pressable
+                  key={color}
+                  onPress={() => setNewColor(color)}
+                  style={[s.paletteDot, { backgroundColor: color }, newColor === color && s.paletteDotActive]}
+                />
+              ))}
+            </View>
+            <TextInput
+              style={s.addNameInput}
+              placeholder="Account name (e.g. BDO, Seabank)"
+              placeholderTextColor={S.textMuted}
+              value={newName}
+              onChangeText={setNewName}
+              autoCapitalize="words"
+              returnKeyType="next"
+              autoFocus
+            />
+            <View style={s.addBalRow}>
+              <Text style={s.acctPeso}>₱</Text>
+              <TextInput
+                style={s.addBalInput}
+                placeholder="Starting balance"
+                placeholderTextColor={S.textMuted}
+                value={newBal}
+                onChangeText={v => setNewBal(v.replace(/[^0-9.]/g, ''))}
+                keyboardType="decimal-pad"
+                returnKeyType="done"
+                onSubmitEditing={addCustom}
+              />
+            </View>
+            <View style={s.addActions}>
+              <Pressable
+                onPress={() => { setShowAdd(false); setNewName(''); setNewBal(''); }}
+                style={s.addCancel}
+              >
+                <Text style={s.addCancelLabel}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                onPress={addCustom}
+                style={[s.addConfirm, !newName.trim() && s.ctaOff]}
+                disabled={!newName.trim()}
+              >
+                <Text style={[s.addConfirmLabel, !newName.trim() && s.ctaLabelOff]}>Add</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <Pressable onPress={() => setShowAdd(true)} style={s.addAccountBtn}>
+            <Ionicons name="add-circle-outline" size={18} color={S.orange} />
+            <Text style={s.addAccountLabel}>Add account</Text>
+          </Pressable>
+        )}
+
+        <Pressable
+          style={[s.cta, { marginTop: 8 }]}
+          onPress={() => onNext({ presets, custom })}
+        >
+          <Text style={s.ctaLabel}>Continue</Text>
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+// ─── Step 6: Notifications ────────────────────────────────────────────────────
 
 const NOTIFS = [
   { title: 'Budget alerts',            desc: 'Know when you\'re close to your limit before it\'s too late.' },
@@ -350,6 +548,7 @@ export default function OnboardingScreen() {
   const [budget,         setBudget]         = useState(15000);
   const [subsCount,      setSubsCount]      = useState(false);
   const [loggingModeVal, setLoggingModeVal] = useState<'smart' | 'legacy'>('smart');
+  const [acctSetup,      setAcctSetup]      = useState<AccountSetupResult | null>(null);
 
   const {
     setName: saveUserName,
@@ -359,6 +558,7 @@ export default function OnboardingScreen() {
     completeOnboarding,
   } = useUserStore();
   const { setGlobalPeriod, setGlobalLimit } = useBudgetStore();
+  const { updateAccount, deleteAccount, addAccount } = useAccountStore();
 
   const goNext = () => setStep(i => i + 1);
   const goBack = () => setStep(i => Math.max(i - 1, 0));
@@ -370,6 +570,27 @@ export default function OnboardingScreen() {
     setGlobalLimit(budget);
     setSubsCountTowardBudget(subsCount);
     setLoggingMode(loggingModeVal);
+
+    if (acctSetup) {
+      acctSetup.presets.forEach(p => {
+        if (!p.included) {
+          deleteAccount(p.id);
+        } else {
+          const bal = parseFloat(p.balance || '0') || 0;
+          updateAccount(p.id, { balance: bal });
+        }
+      });
+      acctSetup.custom.forEach(c => {
+        addAccount({
+          name:      c.name,
+          type:      'wallet',
+          balance:   parseFloat(c.balance || '0') || 0,
+          color:     c.color,
+          isDefault: false,
+        });
+      });
+    }
+
     completeOnboarding();
     router.replace('/(tabs)');
   };
@@ -395,8 +616,8 @@ export default function OnboardingScreen() {
         <Pressable
           onPress={goNext}
           hitSlop={16}
-          style={[s.navBtn, s.navBtnRight, (step === 0 || step >= 4) && s.navBtnHidden]}
-          disabled={step === 0 || step >= 4}
+          style={[s.navBtn, s.navBtnRight, (step === 0 || step >= 5) && s.navBtnHidden]}
+          disabled={step === 0 || step >= 5}
         >
           <Text style={s.skipLabel}>Skip</Text>
         </Pressable>
@@ -420,6 +641,9 @@ export default function OnboardingScreen() {
           <LoggingModeStep onNext={(mode) => { setLoggingModeVal(mode); goNext(); }} />
         )}
         {step === 4 && (
+          <AccountsStep onNext={(result) => { setAcctSetup(result); goNext(); }} />
+        )}
+        {step === 5 && (
           <NotifStep onNext={(enabled) => { handleFinish(enabled); }} />
         )}
       </View>
@@ -766,5 +990,177 @@ const s = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
     color: S.textSub,
+  },
+
+  // ─── Step 5: Accounts ───────────────────────────────────────────────
+
+  acctList: {
+    gap: 10,
+  },
+  acctRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: S.bgSurface,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: S.border,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 12,
+    ...S.shadowSm,
+  },
+  acctRowOff: {
+    opacity: 0.45,
+  },
+  acctDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  acctName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: S.text,
+    letterSpacing: -0.2,
+  },
+  acctNameOff: {
+    color: S.textMuted,
+  },
+  acctBalWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  acctPeso: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: S.textSub,
+  },
+  acctBalInput: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: S.text,
+    minWidth: 60,
+    maxWidth: 100,
+    padding: 0,
+    textAlign: 'right',
+  },
+  acctCheck: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: S.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  acctCheckActive: {
+    borderColor: S.orange,
+  },
+  acctCheckInner: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: S.orange,
+  },
+  acctCustomBal: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: S.textSub,
+  },
+  acctRemove: {
+    padding: 2,
+  },
+  addCard: {
+    backgroundColor: S.bgSurface,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: S.orange,
+    padding: 20,
+    gap: 14,
+    ...S.shadowSm,
+  },
+  paletteRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  paletteDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+  },
+  paletteDotActive: {
+    borderWidth: 2.5,
+    borderColor: S.text,
+  },
+  addNameInput: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: S.text,
+    borderBottomWidth: 1.5,
+    borderBottomColor: S.border,
+    paddingBottom: 8,
+    padding: 0,
+  },
+  addBalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  addBalInput: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '600',
+    color: S.text,
+    borderBottomWidth: 1.5,
+    borderBottomColor: S.border,
+    paddingBottom: 8,
+    padding: 0,
+  },
+  addActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  addCancel: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: S.border,
+    alignItems: 'center',
+  },
+  addCancelLabel: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: S.textSub,
+  },
+  addConfirm: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 999,
+    backgroundColor: S.orange,
+    alignItems: 'center',
+    ...S.shadowSm,
+  },
+  addConfirmLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  addAccountBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: S.border,
+    borderStyle: 'dashed',
+  },
+  addAccountLabel: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: S.orange,
   },
 });
