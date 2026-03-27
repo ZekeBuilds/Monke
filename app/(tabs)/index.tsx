@@ -141,7 +141,7 @@ function BudgetEditModal({
 
 function HeroCard({ onEditBudget }: { onEditBudget: () => void }) {
   const { safeToSpend, spent, limit, period, percentUsed } = useSafeToSpend();
-  const [showSpent, setShowSpent] = useState(false);
+  const [showSpent, setShowSpent] = useState(true);
   const flipAnim = useSharedValue(0);
   const pct = Math.min(percentUsed, 1);
 
@@ -251,27 +251,21 @@ function ForecastCard() {
   const absOver  = Math.abs(projectedOverBy);
   const pct      = Math.round((absOver / limit) * 100);
 
+  const accentColor = isOver ? S.red : S.green;
+
   return (
-    <View style={[styles.card, isOver && { borderColor: S.orangeBorder }]}>
-      <Ionicons
-        name={isOver ? 'trending-up-outline' : 'trending-down-outline'}
-        size={18}
-        color={isOver ? S.orange : S.green}
-        style={{ marginRight: 2 }}
-      />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.cardTitle}>
+    <View style={[styles.forecastCard, { borderColor: accentColor + 'AA' }]}>
+      <View style={styles.forecastRow}>
+        <Text style={styles.forecastLabel}>
           {isOver ? 'Projected over budget' : 'Projected under budget'}
         </Text>
-        <Text style={styles.cardSub}>
-          {fmt(projectedTotal)} by end of {period.toLowerCase()} · {pct}% {isOver ? 'over' : 'under'}
-        </Text>
-      </View>
-      <View style={styles.cardRight}>
-        <Text style={[styles.cardAmount, { color: isOver ? S.orange : S.green }]}>
+        <Text style={[styles.forecastAmount, { color: accentColor }]}>
           {isOver ? '+' : '−'}{fmt(absOver)}
         </Text>
       </View>
+      <Text style={styles.forecastSub}>
+        {fmt(projectedTotal)} projected · {pct}% {isOver ? 'over' : 'under'} by end of {period.toLowerCase()}
+      </Text>
     </View>
   );
 }
@@ -286,6 +280,8 @@ function SubscriptionsCard() {
     if (s.frequency === 'Yearly') return sum + s.amount / 12;
     return sum + s.amount;
   }, 0);
+
+  if (active.length === 0) return null;
 
   return (
     <Pressable
@@ -312,13 +308,11 @@ function SubscriptionsCard() {
 // ─── Utang Card ───────────────────────────────────────────────────────────────
 
 function UtangCard() {
-  const debts            = useDebtStore((s) => s.debts);
-  const getTotalOwedToMe = useDebtStore((s) => s.getTotalOwedToMe);
-  const getTotalIOwe     = useDebtStore((s) => s.getTotalIOwe);
+  const debts = useDebtStore((s) => s.debts);
 
   const active   = debts.filter((d) => !d.settled);
-  const owedToMe = getTotalOwedToMe();
-  const iOwe     = getTotalIOwe();
+  const owedToMe = active.filter((d) => d.direction === 'owed_to_me').reduce((sum, d) => sum + d.remaining, 0);
+  const iOwe     = active.filter((d) => d.direction === 'i_owe').reduce((sum, d) => sum + d.remaining, 0);
   const hasDebts = active.length > 0;
 
   return (
@@ -570,8 +564,36 @@ const styles = StyleSheet.create({
   heroMeta: {
     fontSize: 13,
     fontWeight: '400',
-    color: 'rgba(255,255,255,0.4)',
+    color: 'rgba(255,255,255,0.65)',
     marginTop: -2,
+  },
+
+  forecastCard: {
+    backgroundColor: S.bgSurface,
+    borderRadius: S.radiusLg,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderWidth: 1,
+    gap: 4,
+  },
+  forecastRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  forecastLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: S.text,
+  },
+  forecastAmount: {
+    fontSize: 17,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  forecastSub: {
+    fontSize: 12,
+    color: S.textSub,
   },
 
   // Card (subscriptions, etc.)

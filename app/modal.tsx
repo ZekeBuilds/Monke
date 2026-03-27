@@ -471,7 +471,8 @@ function LegacyInput({
 
 export default function ModalScreen() {
   const insets = useSafeAreaInsets();
-  const loggingMode = useUserStore((s) => s.loggingMode);
+  const loggingMode    = useUserStore((s) => s.loggingMode);
+  const setLoggingMode = useUserStore((s) => s.setLoggingMode);
   const isLegacy = loggingMode === "legacy";
 
   const [visible, setVisible] = useState(true);
@@ -784,16 +785,32 @@ export default function ModalScreen() {
                       );
                     })}
                   </View>
-                  <Pressable
-                    onPress={handleClose}
-                    style={({ pressed }) => [
-                      styles.closeBtn,
-                      pressed && { opacity: 0.55 },
-                    ]}
-                    hitSlop={14}
-                  >
-                    <Ionicons name="close" size={16} color={S.textSub} />
-                  </Pressable>
+                  <View style={styles.titleRowRight}>
+                    <Pressable
+                      onPress={() => setLoggingMode(isLegacy ? "smart" : "legacy")}
+                      style={({ pressed }) => [styles.logModeBtn, pressed && { opacity: 0.6 }]}
+                      hitSlop={10}
+                    >
+                      <Ionicons
+                        name={isLegacy ? "pencil-outline" : "sparkles-outline"}
+                        size={11}
+                        color={isLegacy ? S.textMuted : S.orange}
+                      />
+                      <Text style={[styles.logModeBtnText, !isLegacy && { color: S.orange }]}>
+                        {isLegacy ? "Manual" : "AI"}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={handleClose}
+                      style={({ pressed }) => [
+                        styles.closeBtn,
+                        pressed && { opacity: 0.55 },
+                      ]}
+                      hitSlop={14}
+                    >
+                      <Ionicons name="close" size={16} color={S.textSub} />
+                    </Pressable>
+                  </View>
                 </View>
 
                 {/* ── Mode switcher ── */}
@@ -1069,6 +1086,27 @@ const styles = StyleSheet.create({
   },
   typeSegTextActive: {
     color: "#FFFFFF",
+  },
+  titleRowRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  logModeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: S.radiusPill,
+    backgroundColor: S.bgPage,
+    borderWidth: 1,
+    borderColor: S.border,
+  },
+  logModeBtnText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: S.textMuted,
   },
   closeBtn: {
     width: 28,
