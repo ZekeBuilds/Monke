@@ -19,6 +19,7 @@ import { useTransactionStore } from '@/stores/transaction-store';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useSubscriptionStore } from '@/stores/subscription-store';
 import { useUserStore } from '@/stores/user-store';
+import { getCurrencySymbol } from '@/lib/utils/currency';
 import { hasNotificationPermission } from './permissions';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -72,6 +73,7 @@ async function cancelById(id: string) {
 async function scheduleBudgetWarnings() {
   const budgets      = useBudgetStore.getState().budgets;
   const transactions = useTransactionStore.getState().transactions;
+  const sym = getCurrencySymbol(useUserStore.getState().currency);
 
   const now   = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
@@ -91,7 +93,7 @@ async function scheduleBudgetWarnings() {
       await schedule(
         id,
         `${budget.category} budget at ${Math.round(pct * 100)}%`,
-        `You've spent ₱${Math.round(spent).toLocaleString('en-PH')} of your ₱${budget.limit.toLocaleString('en-PH')} limit.`,
+        `You've spent ${sym}${Math.round(spent).toLocaleString()} of your ${sym}${budget.limit.toLocaleString()} limit.`,
         triggerDate,
         'budget',
       );
@@ -106,6 +108,7 @@ async function scheduleBudgetWarnings() {
  */
 async function scheduleSubscriptionReminders() {
   const subs = useSubscriptionStore.getState().getActive();
+  const sym = getCurrencySymbol(useUserStore.getState().currency);
 
   for (const sub of subs) {
     const id      = `sub-due-${sub.id}`;
@@ -120,7 +123,7 @@ async function scheduleSubscriptionReminders() {
       await schedule(
         id,
         `${sub.name} renews tomorrow`,
-        `₱${sub.amount.toLocaleString('en-PH')} will be charged from your account.`,
+        `${sym}${sub.amount.toLocaleString()} will be charged from your account.`,
         reminderDate,
         'subscriptions',
       );

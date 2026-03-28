@@ -1,4 +1,5 @@
 import { S } from './theme';
+import { useCategoryStore } from '@/stores/category-store';
 
 export interface CategoryDef {
   name: string;
@@ -26,9 +27,19 @@ export const CATEGORY_MAP: Record<string, CategoryDef> = Object.fromEntries(
 );
 
 export function getCategoryColor(name: string): string {
-  return CATEGORY_MAP[name]?.color ?? S.dotGray;
+  if (CATEGORY_MAP[name]) return CATEGORY_MAP[name].color;
+  const custom = useCategoryStore.getState().customCategories.find((c) => c.name === name);
+  return custom?.color ?? S.dotGray;
 }
 
 export function getCategoryIcon(name: string): string {
-  return CATEGORY_MAP[name]?.icon ?? 'ellipsis-horizontal-outline';
+  if (CATEGORY_MAP[name]) return CATEGORY_MAP[name].icon;
+  const custom = useCategoryStore.getState().customCategories.find((c) => c.name === name);
+  return custom?.icon ?? 'pricetag-outline';
+}
+
+/** Hook — returns built-in + user custom categories merged */
+export function useAllCategories(): CategoryDef[] {
+  const customCategories = useCategoryStore((s) => s.customCategories);
+  return [...CATEGORIES, ...customCategories];
 }

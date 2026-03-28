@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useEffect } from 'react';
 import { Animated, PanResponder } from 'react-native';
 
 /**
@@ -6,12 +6,17 @@ import { Animated, PanResponder } from 'react-native';
  * Attach panHandlers to the handle bar and wrap the sheet in Animated.View
  * with transform: [{ translateY }].
  */
-export function useSwipeDismiss(onDismiss: () => void) {
+export function useSwipeDismiss(visible: boolean, onDismiss: () => void) {
   // Keep onDismiss ref up-to-date so stale closures inside PanResponder don't matter
   const ref = useRef(onDismiss);
   ref.current = onDismiss;
 
   const translateY = useRef(new Animated.Value(0)).current;
+
+  // Reset position each time the sheet opens
+  useEffect(() => {
+    if (visible) translateY.setValue(0);
+  }, [visible]);
 
   const panHandlers = useRef(
     PanResponder.create({
@@ -22,7 +27,8 @@ export function useSwipeDismiss(onDismiss: () => void) {
       },
       onPanResponderRelease: (_, gs) => {
         if (gs.dy > 100 || gs.vy > 0.4) {
-          translateY.setValue(0);
+          // Call dismiss directly — animationType="slide" on the Modal
+          // handles the visual exit from whatever position we're at.
           ref.current();
         } else {
           Animated.spring(translateY, { toValue: 0, useNativeDriver: true }).start();

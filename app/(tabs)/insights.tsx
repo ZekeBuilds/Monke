@@ -25,6 +25,7 @@ import {
   buildInsightsHash,
   type AIInsightsResult,
 } from "@/lib/ai/insights";
+import { useFmt } from "@/lib/utils/currency";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -161,11 +162,6 @@ function useInsightsData(period: Period): InsightsData {
   }, [transactions, period]);
 }
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const fmt = (n: number) =>
-  "₱" + n.toLocaleString("en-PH", { minimumFractionDigits: 0 });
-
 // ─── Fallback personality (shown while AI loads or on error) ──────────────────
 
 const PERSONALITY_TYPES: Record<string, string> = {
@@ -285,6 +281,7 @@ function AITipsCard({ tips }: { tips: string[] }) {
 // ─── Shareable Recap Card ─────────────────────────────────────────────────────
 
 function WrappedCard({ period, data }: { period: Period; data: InsightsData }) {
+  const fmt = useFmt();
   const isUp = data.vsLast > 0;
   const top3 = data.breakdown.slice(0, 3);
   const month = new Date().toLocaleDateString("en-PH", {
@@ -379,7 +376,7 @@ function ShareModal({
 }) {
   const shotRef = useRef<View>(null);
   const [saving, setSaving] = useState(false);
-  const { translateY, panHandlers } = useSwipeDismiss(onClose);
+  const { translateY, panHandlers } = useSwipeDismiss(visible, onClose);
 
   const handleShare = async () => {
     if (!shotRef.current) return;
@@ -475,6 +472,7 @@ function HeroCard({
   data: InsightsData;
   onShare: () => void;
 }) {
+  const fmt = useFmt();
   const isUp = data.vsLast > 0;
   return (
     <View style={styles.heroCard}>
@@ -530,6 +528,7 @@ function HeroCard({
 
 export default function InsightsScreen() {
   const insets = useSafeAreaInsets();
+  const fmt = useFmt();
   const router = useRouter();
   const [period, setPeriod] = useState<Period>("Week");
   const [shareOpen, setShareOpen] = useState(false);
@@ -904,7 +903,6 @@ const wc = StyleSheet.create({
 const sm = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "flex-end",
   },
   sheet: {

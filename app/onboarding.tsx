@@ -17,9 +17,10 @@ import { S } from '@/constants/theme';
 import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useAccountStore } from '@/stores/account-store';
-import type { BudgetPeriod, AccountType } from '@/types';
+import { getCurrencySymbol } from '@/lib/utils/currency';
+import type { BudgetPeriod, AccountType, Currency } from '@/types';
 
-const TOTAL_STEPS = 6;
+const TOTAL_STEPS = 7;
 
 // ─── Animated Progress Bar ────────────────────────────────────────────────────
 
@@ -106,7 +107,43 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
   );
 }
 
-// ─── Step 2: Budget ───────────────────────────────────────────────────────────
+// ─── Step 2: Currency ─────────────────────────────────────────────────────────
+
+const CURRENCY_LIST: { code: Currency; symbol: string; name: string; flag: string }[] = [
+  { code: 'PHP', symbol: '₱',  name: 'Philippine Peso',  flag: '🇵🇭' },
+  { code: 'USD', symbol: '$',  name: 'US Dollar',        flag: '🇺🇸' },
+  { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar', flag: '🇸🇬' },
+  { code: 'JPY', symbol: '¥',  name: 'Japanese Yen',     flag: '🇯🇵' },
+  { code: 'EUR', symbol: '€',  name: 'Euro',             flag: '🇪🇺' },
+];
+
+function CurrencyStep({ onNext }: { onNext: (currency: Currency) => void }) {
+  return (
+    <View style={s.stepWrap}>
+      <View style={s.headingBlock}>
+        <Text style={s.heading}>Your{'\n'}currency.</Text>
+        <Text style={s.sub}>Pick what you spend in. You can change this in settings anytime.</Text>
+      </View>
+      <View style={s.currencyList}>
+        {CURRENCY_LIST.map(c => (
+          <Pressable
+            key={c.code}
+            style={({ pressed }) => [s.currencyRow, pressed && { opacity: 0.7 }]}
+            onPress={() => onNext(c.code)}
+          >
+            <Text style={s.currencyFlag}>{c.flag}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={s.currencyName}>{c.name}</Text>
+            </View>
+            <Text style={s.currencySymbol}>{c.symbol}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+// ─── Step 3: Budget ───────────────────────────────────────────────────────────
 
 type PeriodConfig = {
   key: BudgetPeriod;
@@ -116,37 +153,42 @@ type PeriodConfig = {
   hint: (v: number) => string;
 };
 
-const PERIODS: PeriodConfig[] = [
-  {
-    key: 'Daily',
-    label: 'Daily',
-    sub: 'Perfect for strict day-to-day control',
-    placeholder: '500',
-    hint: v => `About ₱${(v * 30).toLocaleString('en-PH')} a month`,
-  },
-  {
-    key: 'Weekly',
-    label: 'Weekly',
-    sub: 'Great for paycheck-based planning',
-    placeholder: '2,500',
-    hint: v => `About ₱${(v * 4).toLocaleString('en-PH')} a month`,
-  },
-  {
-    key: 'Monthly',
-    label: 'Monthly',
-    sub: 'Set it once, track all month long',
-    placeholder: '15,000',
-    hint: v => `About ₱${Math.round(v / 30).toLocaleString('en-PH')} per day`,
-  },
-];
+function getPeriods(symbol: string): PeriodConfig[] {
+  return [
+    {
+      key: 'Daily',
+      label: 'Daily',
+      sub: 'Perfect for strict day-to-day control',
+      placeholder: '500',
+      hint: v => `About ${symbol}${(v * 30).toLocaleString()} a month`,
+    },
+    {
+      key: 'Weekly',
+      label: 'Weekly',
+      sub: 'Great for paycheck-based planning',
+      placeholder: '2,500',
+      hint: v => `About ${symbol}${(v * 4).toLocaleString()} a month`,
+    },
+    {
+      key: 'Monthly',
+      label: 'Monthly',
+      sub: 'Set it once, track all month long',
+      placeholder: '15,000',
+      hint: v => `About ${symbol}${Math.round(v / 30).toLocaleString()} per day`,
+    },
+  ];
+}
 
 function BudgetStep({
   name,
+  symbol,
   onNext,
 }: {
   name: string;
+  symbol: string;
   onNext: (period: BudgetPeriod, amount: number) => void;
 }) {
+  const PERIODS = getPeriods(symbol);
   const [period, setPeriod] = useState<BudgetPeriod | null>(null);
   const [amount, setAmount] = useState('');
   const parsed = parseFloat(amount.replace(/,/g, ''));
@@ -198,7 +240,7 @@ function BudgetStep({
                     <View style={s.periodDivider} />
                     <Text style={s.periodAmountLabel}>{p.key.toUpperCase()} LIMIT</Text>
                     <View style={s.periodAmountRow}>
-                      <Text style={s.periodPeso}>₱</Text>
+                      <Text style={s.periodPeso}>{symbol}</Text>
                       <TextInput
                         style={s.periodAmountInput}
                         placeholder={p.placeholder}
@@ -334,7 +376,7 @@ function acctUid() {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
-function AccountsStep({ onNext }: { onNext: (result: AccountSetupResult) => void }) {
+function AccountsStep({ symbol, onNext }: { symbol: string; onNext: (result: AccountSetupResult) => void }) {
   const [presets,   setPresets]   = useState<PresetEntry[]>(
     PRESET_ENTRIES.map(a => ({ ...a, included: true, balance: '' }))
   );
@@ -390,7 +432,7 @@ function AccountsStep({ onNext }: { onNext: (result: AccountSetupResult) => void
               <View style={{ flex: 1 }} />
               {entry.included && (
                 <Pressable onPress={e => e.stopPropagation()} style={s.acctBalWrap}>
-                  <Text style={s.acctPeso}>₱</Text>
+                  <Text style={s.acctPeso}>{symbol}</Text>
                   <TextInput
                     style={s.acctBalInput}
                     placeholder="0"
@@ -413,7 +455,7 @@ function AccountsStep({ onNext }: { onNext: (result: AccountSetupResult) => void
               <Text style={s.acctName}>{c.name}</Text>
               <View style={{ flex: 1 }} />
               <Text style={s.acctCustomBal}>
-                ₱{parseFloat(c.balance || '0').toLocaleString('en-PH')}
+                {symbol}{parseFloat(c.balance || '0').toLocaleString()}
               </Text>
               <Pressable
                 onPress={() => setCustom(cc => cc.filter(x => x.id !== c.id))}
@@ -449,7 +491,7 @@ function AccountsStep({ onNext }: { onNext: (result: AccountSetupResult) => void
               autoFocus
             />
             <View style={s.addBalRow}>
-              <Text style={s.acctPeso}>₱</Text>
+              <Text style={s.acctPeso}>{symbol}</Text>
               <TextInput
                 style={s.addBalInput}
                 placeholder="Starting balance"
@@ -544,14 +586,18 @@ export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
   const [step,           setStep]           = useState(0);
   const [name,           setName]           = useState('');
+  const [currency,       setCurrencyVal]    = useState<Currency>('PHP');
   const [period,         setPeriod]         = useState<BudgetPeriod>('Monthly');
   const [budget,         setBudget]         = useState(15000);
   const [subsCount,      setSubsCount]      = useState(false);
   const [loggingModeVal, setLoggingModeVal] = useState<'smart' | 'legacy'>('smart');
   const [acctSetup,      setAcctSetup]      = useState<AccountSetupResult | null>(null);
 
+  const symbol = getCurrencySymbol(currency);
+
   const {
     setName: saveUserName,
+    setCurrency,
     setNotifications,
     setSubsCountTowardBudget,
     setLoggingMode,
@@ -565,6 +611,7 @@ export default function OnboardingScreen() {
 
   const handleFinish = (notifEnabled: boolean) => {
     saveUserName(name);
+    setCurrency(currency);
     setNotifications(notifEnabled);
     setGlobalPeriod(period);
     setGlobalLimit(budget);
@@ -616,8 +663,8 @@ export default function OnboardingScreen() {
         <Pressable
           onPress={goNext}
           hitSlop={16}
-          style={[s.navBtn, s.navBtnRight, (step === 0 || step >= 5) && s.navBtnHidden]}
-          disabled={step === 0 || step >= 5}
+          style={[s.navBtn, s.navBtnRight, (step === 0 || step >= 6) && s.navBtnHidden]}
+          disabled={step === 0 || step >= 6}
         >
           <Text style={s.skipLabel}>Skip</Text>
         </Pressable>
@@ -629,21 +676,25 @@ export default function OnboardingScreen() {
           <NameStep onNext={n => { setName(n); goNext(); }} />
         )}
         {step === 1 && (
+          <CurrencyStep onNext={c => { setCurrencyVal(c); goNext(); }} />
+        )}
+        {step === 2 && (
           <BudgetStep
             name={name}
+            symbol={symbol}
             onNext={(p, a) => { setPeriod(p); setBudget(a); goNext(); }}
           />
         )}
-        {step === 2 && (
+        {step === 3 && (
           <SubsCountStep onNext={(count) => { setSubsCount(count); goNext(); }} />
         )}
-        {step === 3 && (
+        {step === 4 && (
           <LoggingModeStep onNext={(mode) => { setLoggingModeVal(mode); goNext(); }} />
         )}
-        {step === 4 && (
-          <AccountsStep onNext={(result) => { setAcctSetup(result); goNext(); }} />
-        )}
         {step === 5 && (
+          <AccountsStep symbol={symbol} onNext={(result) => { setAcctSetup(result); goNext(); }} />
+        )}
+        {step === 6 && (
           <NotifStep onNext={(enabled) => { handleFinish(enabled); }} />
         )}
       </View>
@@ -918,7 +969,39 @@ const s = StyleSheet.create({
     fontWeight: '400' as const,
   },
 
-  // ─── Step 5: Notifications ───────────────────────────────────────────
+  // ─── Step 2: Currency ────────────────────────────────────────────────
+
+  currencyList: {
+    gap: 10,
+  },
+  currencyRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: S.bgSurface,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: S.border,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    gap: 14,
+    ...S.shadowSm,
+  },
+  currencyFlag: {
+    fontSize: 24,
+  },
+  currencyName: {
+    fontSize: 16,
+    fontWeight: '600' as const,
+    color: S.text,
+    letterSpacing: -0.2,
+  },
+  currencySymbol: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: S.textMuted,
+  },
+
+  // ─── Step 6: Notifications ───────────────────────────────────────────
 
   notifList: {
     gap: 0,

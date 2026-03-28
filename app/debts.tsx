@@ -13,11 +13,7 @@ import { useAccountStore } from '@/stores/account-store';
 import { saveTransaction } from '@/lib/storage/transactions';
 import { getCategoryColor } from '@/constants/categories';
 import { parseUtang, looksLikeUtang } from '@/lib/parsers/utang-parser';
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const fmt = (n: number) =>
-  '₱' + Math.round(n).toLocaleString('en-PH', { minimumFractionDigits: 0 });
+import { useFmt, useCurrencySymbol } from '@/lib/utils/currency';
 
 function timeAgo(ts: number): string {
   const diff = Date.now() - ts;
@@ -120,6 +116,8 @@ function AddDebtModal({
   onClose: () => void;
   onAdd: (direction: DebtDirection, person: string, amount: number, reason: string, accountId: string) => void;
 }) {
+  const fmt = useFmt();
+  const symbol = useCurrencySymbol();
   const accounts       = useAccountStore((s) => s.accounts);
   const defaultAccount = useAccountStore((s) => s.getDefault)();
 
@@ -243,7 +241,7 @@ function AddDebtModal({
               autoCapitalize="words"
             />
             <View style={am.amountField}>
-              <Text style={am.peso}>₱</Text>
+              <Text style={am.peso}>{symbol}</Text>
               <TextInput
                 style={am.amountInput}
                 placeholder="0"
@@ -302,6 +300,8 @@ function PayModal({
   onDelete: (id: string) => void;
 }) {
   const [payAmount, setPayAmount] = useState('');
+  const fmt = useFmt();
+  const symbol = useCurrencySymbol();
   const accounts = useAccountStore((s) => s.accounts);
   const [payAccountId, setPayAccountId] = useState('');
 
@@ -422,7 +422,7 @@ function PayModal({
 
           {/* Amount input */}
           <View style={pm.amountRow}>
-            <Text style={am.peso}>₱</Text>
+            <Text style={am.peso}>{symbol}</Text>
             <TextInput
               style={pm.amountIn}
               placeholder="Amount paid"
@@ -459,6 +459,7 @@ function PayModal({
 // ─── Debt Row ─────────────────────────────────────────────────────────────────
 
 function DebtRow({ debt, onPress }: { debt: Debt; onPress: () => void }) {
+  const fmt = useFmt();
   const isOwedToMe = debt.direction === 'owed_to_me';
   const paidPct    = debt.amount > 0 ? (debt.amount - debt.remaining) / debt.amount : 0;
   const accName    = useAccountStore((s) => s.accounts).find((a) => a.id === debt.accountId)?.name;
@@ -527,6 +528,7 @@ const dr = StyleSheet.create({
 
 export default function DebtsScreen() {
   const insets = useSafeAreaInsets();
+  const fmt = useFmt();
   const [tab, setTab]               = useState<'active' | 'settled'>('active');
   const [addVisible, setAddVisible] = useState(false);
   const [payingDebt, setPayingDebt] = useState<Debt | null>(null);

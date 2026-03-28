@@ -22,6 +22,8 @@ import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 import { useTransactionStore } from '@/stores/transaction-store';
 import { useAccountStore } from '@/stores/account-store';
+import { useFmt, useCurrencySymbol } from '@/lib/utils/currency';
+import { getCategoryColor, useAllCategories } from '@/constants/categories';
 import type { Transaction as StoreTx } from '@/types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -71,24 +73,7 @@ function toDisplayTx(tx: StoreTx): Transaction {
   };
 }
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
-
-const CATEGORIES = [
-  { label: 'Food & Dining',  color: S.dotRed    },
-  { label: 'Coffee',         color: S.dotAmber  },
-  { label: 'Transport',      color: S.dotBlue   },
-  { label: 'Groceries',      color: S.dotGreen  },
-  { label: 'Subscriptions',  color: S.dotPurple },
-  { label: 'Shopping',       color: S.dotBlack  },
-  { label: 'Health',         color: S.dotBlue   },
-  { label: 'Entertainment',  color: S.dotPurple },
-  { label: 'Other',          color: S.dotGray   },
-];
-
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const fmt = (n: number) => '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 0 });
 
 function groupByDate(txs: Transaction[]) {
   const map = new Map<string, Transaction[]>();
@@ -101,7 +86,7 @@ function groupByDate(txs: Transaction[]) {
 }
 
 function categoryColor(cat: string) {
-  return CATEGORIES.find((c) => c.label === cat)?.color ?? S.dotGray;
+  return getCategoryColor(cat);
 }
 
 // ─── Edit Sheet ───────────────────────────────────────────────────────────────
@@ -118,13 +103,16 @@ function EditSheet({
   onDelete: (id: string) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const fmt = useFmt();
+  const symbol = useCurrencySymbol();
   const accounts = useAccountStore((s) => s.accounts);
+  const allCategories = useAllCategories();
   const [merchant,  setMerchant]  = useState(tx?.merchant ?? '');
   const [amount,    setAmount]    = useState(tx ? String(tx.amount) : '');
-  const [category,  setCategory]  = useState(tx?.category ?? CATEGORIES[0].label);
+  const [category,  setCategory]  = useState(tx?.category ?? allCategories[0].name);
   const [note,      setNote]      = useState(tx?.note ?? '');
   const [accountId, setAccountId] = useState(tx?.accountId ?? '');
-  const { translateY, panHandlers } = useSwipeDismiss(onClose);
+  const { translateY, panHandlers } = useSwipeDismiss(tx !== null, onClose);
 
   const [kbHeight, setKbHeight] = useState(0);
   useEffect(() => {
@@ -215,14 +203,14 @@ function EditSheet({
 
               {/* Amount */}
               <View style={es.field}>
-                <Text style={es.label}>Amount (₱)</Text>
+                <Text style={es.label}>Amount ({symbol})</Text>
                 {Platform.OS === 'ios' && (
                   <InputAccessoryView nativeID="edit-amount">
                     <View />
                   </InputAccessoryView>
                 )}
                 <View style={es.amountRow}>
-                  <Text style={es.amountPrefix}>₱</Text>
+                  <Text style={es.amountPrefix}>{symbol}</Text>
                   <TextInput
                     style={[es.input, { flex: 1, borderWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 0 }]}
                     value={amount}
@@ -240,16 +228,16 @@ function EditSheet({
                 <View style={es.field}>
                   <Text style={es.label}>Category</Text>
                   <View style={es.catGrid}>
-                    {CATEGORIES.map((c) => {
-                      const active = category === c.label;
+                    {allCategories.map((c) => {
+                      const active = category === c.name;
                       return (
                         <Pressable
-                          key={c.label}
-                          onPress={() => setCategory(c.label)}
+                          key={c.name}
+                          onPress={() => setCategory(c.name)}
                           style={[es.catChip, active && { backgroundColor: c.color, borderColor: c.color }]}
                         >
                           <View style={[es.catDot, { backgroundColor: active ? '#FFFFFF' : c.color }]} />
-                          <Text style={[es.catChipText, active && { color: '#FFFFFF' }]}>{c.label}</Text>
+                          <Text style={[es.catChipText, active && { color: '#FFFFFF' }]}>{c.name}</Text>
                         </Pressable>
                       );
                     })}
@@ -326,6 +314,7 @@ function EditSheet({
 
 export default function HistoryScreen() {
   const insets = useSafeAreaInsets();
+  const fmt = useFmt();
   const storeTxs       = useTransactionStore((s) => s.transactions);
   const updateInStore  = useTransactionStore((s) => s.updateTransaction);
   const deleteInStore  = useTransactionStore((s) => s.deleteTransaction);

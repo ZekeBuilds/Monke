@@ -23,6 +23,7 @@ import Animated, {
 import { useSwipeDismiss } from '@/hooks/use-swipe-dismiss';
 import { S } from '@/constants/theme';
 import { useSubscriptionStore } from '@/stores/subscription-store';
+import { useFmt, useCurrencySymbol } from '@/lib/utils/currency';
 import type { Subscription, Frequency } from '@/types';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -32,9 +33,6 @@ const FREQ_OPTIONS: Frequency[] = ['Monthly', 'Weekly', 'Yearly'];
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const fmt = (n: number) =>
-  '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 0 });
 
 const isActive = (s: Subscription) => s.status === 'active';
 
@@ -167,6 +165,7 @@ function AddSubSheet({
   onAdd: (sub: Omit<Subscription, 'id'>) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const symbol = useCurrencySymbol();
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [frequency, setFrequency] = useState<Frequency>('Monthly');
@@ -183,7 +182,7 @@ function AddSubSheet({
 
   const handleClose = () => { reset(); onClose(); };
   const canSave = name.trim().length > 0 && parseFloat(amount) > 0;
-  const { translateY, panHandlers } = useSwipeDismiss(handleClose);
+  const { translateY, panHandlers } = useSwipeDismiss(visible, handleClose);
 
   const [kbHeight, setKbHeight] = useState(0);
   useEffect(() => {
@@ -260,7 +259,7 @@ function AddSubSheet({
             </View>
 
             <View style={sh.field}>
-              <Text style={sh.fieldLabel}>AMOUNT (₱)</Text>
+              <Text style={sh.fieldLabel}>AMOUNT ({symbol})</Text>
               <TextInput
                 style={sh.input}
                 placeholder="0"
@@ -343,6 +342,8 @@ function SubDetailSheet({
   onEdit: (id: string, updates: Partial<Subscription>) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const fmt = useFmt();
+  const symbol = useCurrencySymbol();
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState('');
   const [editAmount, setEditAmount] = useState('');
@@ -360,7 +361,7 @@ function SubDetailSheet({
   }, [sub?.id]);
 
   const handleClose = () => { setEditing(false); onClose(); };
-  const { translateY, panHandlers: detailPanHandlers } = useSwipeDismiss(handleClose);
+  const { translateY, panHandlers: detailPanHandlers } = useSwipeDismiss(visible, handleClose);
 
   const [kbHeight, setKbHeight] = useState(0);
   useEffect(() => {
@@ -439,7 +440,7 @@ function SubDetailSheet({
                 </View>
 
                 <View style={sh.field}>
-                  <Text style={sh.fieldLabel}>AMOUNT (₱)</Text>
+                  <Text style={sh.fieldLabel}>AMOUNT ({symbol})</Text>
                   {Platform.OS === 'ios' && (
                     <InputAccessoryView nativeID="sub-edit-amount">
                       <View />
@@ -540,6 +541,7 @@ function SubDetailSheet({
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 function HeroCard({ subs }: { subs: Subscription[] }) {
+  const fmt = useFmt();
   const activeSubs = subs.filter(isActive);
   const total = activeSubs.reduce((sum, s) => sum + monthlyAmount(s), 0);
   const paused = subs.length - activeSubs.length;
@@ -586,6 +588,7 @@ function SubRow({
   onPress: (sub: Subscription) => void;
   isLast: boolean;
 }) {
+  const fmt = useFmt();
   const active = isActive(sub);
   return (
     <Pressable

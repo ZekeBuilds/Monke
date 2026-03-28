@@ -9,7 +9,9 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  Animated as RNAnimated,
 } from 'react-native';
+import { useSwipeDismiss } from '@/hooks/use-swipe-dismiss';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -27,6 +29,7 @@ import { useBudgetStore } from '@/stores/budget-store';
 import { useTransactionStore } from '@/stores/transaction-store';
 import { useSubscriptionStore } from '@/stores/subscription-store';
 import { useDebtStore } from '@/stores/debt-store';
+import { useFmt, useCurrencySymbol } from '@/lib/utils/currency';
 import type { BudgetPeriod, Transaction } from '@/types';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -34,11 +37,6 @@ import type { BudgetPeriod, Transaction } from '@/types';
 const PERIOD_OPTIONS: BudgetPeriod[] = ['Daily', 'Weekly', 'Monthly'];
 const MONTH_NAMES = ['January','February','March','April','May','June',
   'July','August','September','October','November','December'];
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const fmt = (n: number) =>
-  '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 0 });
 
 function getGreeting() {
   const h = new Date().getHours();
@@ -62,8 +60,10 @@ function BudgetEditModal({
   onClose: () => void;
   onSave: (amount: number, period: BudgetPeriod) => void;
 }) {
+  const symbol = useCurrencySymbol();
   const [draft, setDraft] = useState(String(current));
   const [period, setPeriod] = useState<BudgetPeriod>(currentPeriod);
+  const { translateY, panHandlers } = useSwipeDismiss(visible, onClose);
 
   useEffect(() => {
     if (visible) {
@@ -85,8 +85,10 @@ function BudgetEditModal({
           behavior="padding"
           style={{ flex: 1, justifyContent: 'flex-end' }}
         >
-          <View style={bm.sheet}>
-            <View style={bm.handle} />
+          <RNAnimated.View style={[bm.sheet, { transform: [{ translateY }] }]}>
+            <View style={bm.handleWrap} {...panHandlers}>
+              <View style={bm.handle} />
+            </View>
             <Text style={bm.title}>Set budget</Text>
             <Text style={bm.sub}>Choose a period and spending limit.</Text>
 
@@ -103,7 +105,7 @@ function BudgetEditModal({
             </View>
 
             <View style={bm.amountRow}>
-              <Text style={bm.prefix}>₱</Text>
+              <Text style={bm.prefix}>{symbol}</Text>
               <TextInput
                 style={bm.input}
                 value={draft}
@@ -130,7 +132,7 @@ function BudgetEditModal({
                 <Text style={bm.saveText}>Save</Text>
               </Pressable>
             </View>
-          </View>
+          </RNAnimated.View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -140,6 +142,7 @@ function BudgetEditModal({
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
 function HeroCard({ onEditBudget }: { onEditBudget: () => void }) {
+  const fmt = useFmt();
   const { safeToSpend, spent, limit, period, percentUsed } = useSafeToSpend();
   const [showSpent, setShowSpent] = useState(true);
   const flipAnim = useSharedValue(0);
@@ -216,6 +219,7 @@ function HeroCard({ onEditBudget }: { onEditBudget: () => void }) {
 
 
 function TransactionRow({ item, isLast }: { item: Transaction; isLast: boolean }) {
+  const fmt = useFmt();
   const sign     = item.type === 'income' ? '+' : '−';
   const amtColor = item.type === 'income' ? S.green : S.red;
 
@@ -242,6 +246,7 @@ function TransactionRow({ item, isLast }: { item: Transaction; isLast: boolean }
 // ─── Forecast Card ────────────────────────────────────────────────────────────
 
 function ForecastCard() {
+  const fmt = useFmt();
   const { projectedTotal, projectedOverBy, limit, daysElapsed, period, spent } = useSafeToSpend();
 
   // Only meaningful for Weekly/Monthly with at least 2 days of data
@@ -273,6 +278,7 @@ function ForecastCard() {
 // ─── Subscriptions Card ───────────────────────────────────────────────────────
 
 function SubscriptionsCard() {
+  const fmt = useFmt();
   const subs = useSubscriptionStore((s) => s.subscriptions);
   const active = subs.filter((s) => s.status === 'active');
   const total = active.reduce((sum, s) => {
@@ -308,6 +314,7 @@ function SubscriptionsCard() {
 // ─── Utang Card ───────────────────────────────────────────────────────────────
 
 function UtangCard() {
+  const fmt = useFmt();
   const debts = useDebtStore((s) => s.debts);
 
   const active   = debts.filter((d) => !d.settled);
@@ -847,13 +854,12 @@ const bm = StyleSheet.create({
     shadowRadius: 24,
     elevation: 28,
   },
+  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   handle: {
     width: 36,
     height: 4,
     borderRadius: 2,
     backgroundColor: S.border,
-    alignSelf: 'center',
-    marginBottom: 4,
   },
   title: {
     fontSize: 22,

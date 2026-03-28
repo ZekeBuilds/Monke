@@ -21,10 +21,12 @@ import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
+import { useFmt, useCurrencySymbol } from '@/lib/utils/currency';
+import { CATEGORIES, useAllCategories } from '@/constants/categories';
+import { useCategoryStore } from '@/stores/category-store';
 import type { BudgetPeriod, Currency } from '@/types';
 
 const PERIOD_OPTIONS: BudgetPeriod[] = ['Daily', 'Weekly', 'Monthly'];
-const fmt = (n: number) => '₱' + n.toLocaleString('en-PH', { minimumFractionDigits: 0 });
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -170,7 +172,7 @@ function LegalSheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { translateY, panHandlers } = useSwipeDismiss(onClose);
+  const { translateY, panHandlers } = useSwipeDismiss(type !== null, onClose);
   const isPrivacy = type === 'privacy';
   const title = isPrivacy ? 'Privacy Policy' : 'Terms of Service';
   const sections = isPrivacy ? PRIVACY_POLICY : TERMS_OF_SERVICE;
@@ -233,7 +235,7 @@ function PickerModal<T extends string | number>({
   renderLabel?: (v: T) => string;
 }) {
   const insets = useSafeAreaInsets();
-  const { translateY, panHandlers } = useSwipeDismiss(onClose);
+  const { translateY, panHandlers } = useSwipeDismiss(visible, onClose);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={pm.root}>
@@ -282,7 +284,7 @@ function EditNameModal({
 }) {
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState(current);
-  const { translateY, panHandlers } = useSwipeDismiss(onClose);
+  const { translateY, panHandlers } = useSwipeDismiss(visible, onClose);
   React.useEffect(() => { if (visible) setDraft(current); }, [visible]);
 
   return (
@@ -327,6 +329,248 @@ function EditNameModal({
   );
 }
 
+// ─── Category Color Palette ───────────────────────────────────────────────────
+
+const CAT_COLORS = [
+  S.dotRed, S.dotAmber, S.dotGreen, S.dotBlue, S.dotPurple,
+  S.dotBlack, S.dotGray, S.orange, S.green, '#EC4899',
+];
+
+const CAT_ICONS = [
+  'pricetag-outline', 'star-outline', 'heart-outline', 'flash-outline',
+  'gift-outline', 'home-outline', 'school-outline', 'airplane-outline',
+  'fitness-outline', 'game-controller-outline',
+] as const;
+
+// ─── Category Manager Sheet ───────────────────────────────────────────────────
+
+function CategoryManagerSheet({
+  visible,
+  onClose,
+}: {
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const allCategories = useAllCategories();
+  const customCategories = useCategoryStore((s) => s.customCategories);
+  const addCategory = useCategoryStore((s) => s.addCategory);
+  const deleteCategory = useCategoryStore((s) => s.deleteCategory);
+  const { translateY, panHandlers } = useSwipeDismiss(visible, onClose);
+
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newColor, setNewColor] = useState(CAT_COLORS[0]);
+  const [newIcon, setNewIcon] = useState<string>(CAT_ICONS[0]);
+
+  const resetAdd = () => { setAdding(false); setNewName(''); setNewColor(CAT_COLORS[0]); setNewIcon(CAT_ICONS[0]); };
+
+  const handleAdd = () => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    if (allCategories.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())) {
+      Alert.alert('Already exists', `"${trimmed}" is already a category.`);
+      return;
+    }
+    addCategory({ name: trimmed, color: newColor, icon: newIcon });
+    resetAdd();
+  };
+
+  const handleDelete = (id: string, name: string) => {
+    Alert.alert('Delete category', `Remove "${name}"? Past transactions using it will show as Other.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => deleteCategory(id) },
+    ]);
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={cm.overlay}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <Animated.View style={[cm.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24), transform: [{ translateY }] }]}>
+          <View style={cm.handleWrap} {...panHandlers}>
+            <View style={cm.handle} />
+          </View>
+
+          <Text style={cm.title}>Categories</Text>
+          <Text style={cm.sub}>Built-in categories can't be removed. Add your own below.</Text>
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={cm.list}
+          >
+            {/* Built-in */}
+            {CATEGORIES.filter((c) => c.name !== 'Transfer' && c.name !== 'Savings').map((cat) => (
+              <View key={cat.name} style={cm.catRow}>
+                <View style={[cm.catDot, { backgroundColor: cat.color }]} />
+                <Text style={cm.catName}>{cat.name}</Text>
+                <Text style={cm.catBuiltIn}>built-in</Text>
+              </View>
+            ))}
+
+            {/* Custom */}
+            {customCategories.map((cat) => (
+              <View key={cat.id} style={cm.catRow}>
+                <View style={[cm.catDot, { backgroundColor: cat.color }]} />
+                <Text style={cm.catName}>{cat.name}</Text>
+                <Pressable
+                  onPress={() => handleDelete(cat.id, cat.name)}
+                  hitSlop={10}
+                  style={cm.catDelete}
+                >
+                  <Ionicons name="trash-outline" size={15} color={S.red} />
+                </Pressable>
+              </View>
+            ))}
+          </ScrollView>
+
+          {/* Add form */}
+          {adding ? (
+            <View style={cm.addForm}>
+              <TextInput
+                style={cm.addInput}
+                placeholder="Category name"
+                placeholderTextColor={S.textMuted}
+                value={newName}
+                onChangeText={setNewName}
+                autoFocus
+                maxLength={24}
+                returnKeyType="done"
+                onSubmitEditing={handleAdd}
+              />
+
+              {/* Color picker */}
+              <View style={cm.paletteRow}>
+                {CAT_COLORS.map((c) => (
+                  <Pressable
+                    key={c}
+                    onPress={() => setNewColor(c)}
+                    style={[cm.colorDot, { backgroundColor: c }, newColor === c && cm.colorDotActive]}
+                  />
+                ))}
+              </View>
+
+              {/* Icon picker */}
+              <View style={cm.iconRow}>
+                {CAT_ICONS.map((ic) => (
+                  <Pressable
+                    key={ic}
+                    onPress={() => setNewIcon(ic)}
+                    style={[cm.iconBtn, newIcon === ic && { backgroundColor: newColor + '22', borderColor: newColor }]}
+                  >
+                    <Ionicons name={ic as any} size={18} color={newIcon === ic ? newColor : S.textSub} />
+                  </Pressable>
+                ))}
+              </View>
+
+              <View style={cm.addActions}>
+                <Pressable onPress={resetAdd} style={cm.cancelBtn}>
+                  <Text style={cm.cancelText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  onPress={handleAdd}
+                  style={[cm.saveBtn, !newName.trim() && { opacity: 0.45 }]}
+                  disabled={!newName.trim()}
+                >
+                  <Text style={cm.saveText}>Add</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <Pressable
+              style={({ pressed }) => [cm.addBtn, pressed && { opacity: 0.7 }]}
+              onPress={() => setAdding(true)}
+            >
+              <Ionicons name="add-circle-outline" size={18} color={S.orange} />
+              <Text style={cm.addBtnText}>Add category</Text>
+            </Pressable>
+          )}
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const cm = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: 'flex-end' },
+  sheet: {
+    backgroundColor: S.bgSurface,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    gap: 16,
+    maxHeight: '80%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 24,
+  },
+  list: { flexGrow: 0 },
+  handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
+  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: S.border },
+  title: { fontSize: 17, fontWeight: '700', color: S.text, letterSpacing: -0.3 },
+  sub: { fontSize: 13, color: S.textSub, marginTop: -10 },
+  catRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: S.border,
+    gap: 12,
+  },
+  catDot: { width: 10, height: 10, borderRadius: 5 },
+  catName: { flex: 1, fontSize: 15, color: S.text, fontWeight: '500' },
+  catBuiltIn: { fontSize: 12, color: S.textMuted },
+  catDelete: { padding: 4 },
+  addForm: { gap: 12 },
+  addInput: {
+    backgroundColor: S.bgPage,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: S.text,
+    borderWidth: 1.5,
+    borderColor: S.border,
+  },
+  paletteRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  colorDot: { width: 28, height: 28, borderRadius: 14 },
+  colorDotActive: { borderWidth: 3, borderColor: '#111' },
+  iconRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: S.border,
+  },
+  addActions: { flexDirection: 'row', gap: 10 },
+  cancelBtn: { flex: 1, paddingVertical: 12, alignItems: 'center', borderRadius: 12, borderWidth: 1.5, borderColor: S.border },
+  cancelText: { fontSize: 15, fontWeight: '600', color: S.textSub },
+  saveBtn: { flex: 1, paddingVertical: 12, alignItems: 'center', borderRadius: 12, backgroundColor: S.orange },
+  saveText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: S.border,
+    borderRadius: 14,
+    borderStyle: 'dashed',
+  },
+  addBtnText: { fontSize: 15, fontWeight: '600', color: S.orange },
+});
+
 // ─── Budget Modal ─────────────────────────────────────────────────────────────
 
 function BudgetModal({
@@ -341,9 +585,10 @@ function BudgetModal({
   const globalPeriod = useBudgetStore((s) => s.globalPeriod);
   const setGlobalLimit  = useBudgetStore((s) => s.setGlobalLimit);
   const setGlobalPeriod = useBudgetStore((s) => s.setGlobalPeriod);
+  const symbol = useCurrencySymbol();
   const [draft,  setDraft]  = React.useState(String(globalLimit));
   const [period, setPeriod] = React.useState<BudgetPeriod>(globalPeriod);
-  const { translateY, panHandlers } = useSwipeDismiss(onClose);
+  const { translateY, panHandlers } = useSwipeDismiss(visible, onClose);
 
   React.useEffect(() => {
     if (visible) { setDraft(String(globalLimit)); setPeriod(globalPeriod); }
@@ -382,7 +627,7 @@ function BudgetModal({
             </View>
 
             <View style={bm.amountRow}>
-              <Text style={bm.prefix}>₱</Text>
+              <Text style={bm.prefix}>{symbol}</Text>
               <TextInput
                 style={bm.input}
                 value={draft}
@@ -411,7 +656,7 @@ function BudgetModal({
 }
 
 const bm = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  overlay: { flex: 1, justifyContent: 'flex-end' },
   handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   sheet: {
     backgroundColor: S.bgSurface,
@@ -469,6 +714,7 @@ const bm = StyleSheet.create({
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const fmt = useFmt();
 
   const name        = useUserStore((s) => s.displayName) || 'You';
   const storeName   = useUserStore((s) => s.setName);
@@ -484,10 +730,11 @@ export default function SettingsScreen() {
   const [notifications, setNotifications] = useState(true);
   const [weeklyRecap,   setWeeklyRecap]   = useState(true);
 
-  const [editNameOpen,       setEditNameOpen]       = useState(false);
-  const [budgetModalOpen,    setBudgetModalOpen]    = useState(false);
-  const [currencyPickerOpen, setCurrencyPickerOpen] = useState(false);
-  const [legalSheet,         setLegalSheet]         = useState<'privacy' | 'terms' | null>(null);
+  const [editNameOpen,          setEditNameOpen]          = useState(false);
+  const [budgetModalOpen,       setBudgetModalOpen]       = useState(false);
+  const [currencyPickerOpen,    setCurrencyPickerOpen]    = useState(false);
+  const [categoryManagerOpen,   setCategoryManagerOpen]   = useState(false);
+  const [legalSheet,            setLegalSheet]            = useState<'privacy' | 'terms' | null>(null);
 
   const initials = name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2) || '?';
 
@@ -575,6 +822,12 @@ export default function SettingsScreen() {
             chevron
             onPress={() => setCurrencyPickerOpen(true)}
           />
+          <RowItem
+            icon="pricetag-outline"
+            label="Categories"
+            chevron
+            onPress={() => setCategoryManagerOpen(true)}
+          />
           <RowToggle
             icon="sparkles-outline"
             label="Smart logging"
@@ -648,6 +901,10 @@ export default function SettingsScreen() {
         type={legalSheet}
         onClose={() => setLegalSheet(null)}
       />
+      <CategoryManagerSheet
+        visible={categoryManagerOpen}
+        onClose={() => setCategoryManagerOpen(false)}
+      />
     </View>
   );
 }
@@ -658,7 +915,6 @@ const pm = StyleSheet.create({
   root: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.35)',
   },
   handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   sheet: {
@@ -700,7 +956,7 @@ const pm = StyleSheet.create({
 });
 
 const nm = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
+  overlay: { flex: 1, justifyContent: 'flex-end' },
   handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   sheet: {
     backgroundColor: S.bgSurface,
@@ -739,7 +995,6 @@ const legal = StyleSheet.create({
   root: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.4)',
   },
   handleWrap: { alignItems: 'center', paddingVertical: 6, marginTop: -6, marginBottom: -2 },
   sheet: {

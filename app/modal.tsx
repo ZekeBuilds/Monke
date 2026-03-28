@@ -37,7 +37,7 @@ import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { S } from "@/constants/theme";
-import { CATEGORIES, getCategoryColor } from "@/constants/categories";
+import { CATEGORIES, useAllCategories, getCategoryColor } from "@/constants/categories";
 import { parseEntry, parseEntryFast } from "@/lib/ai/parse-entry";
 import { transcribeAudio } from "@/lib/ai/transcribe";
 import { scanReceipt } from "@/lib/ai/scan-receipt";
@@ -46,6 +46,7 @@ import { scheduleAllNotifications } from "@/lib/notifications/triggers";
 import { useAccountStore } from "@/stores/account-store";
 import { useUserStore } from "@/stores/user-store";
 import { useDebtStore } from "@/stores/debt-store";
+import { useFmt, useCurrencySymbol } from "@/lib/utils/currency";
 import { looksLikeUtang, parseUtang } from "@/lib/parsers/utang-parser";
 import type { ParsedEntry, InputMode } from "@/types";
 
@@ -359,10 +360,6 @@ function VoiceInput({
 
 // ─── Legacy Input ─────────────────────────────────────────────────────────────
 
-const EXPENSE_CATEGORIES = CATEGORIES.filter(
-  (c) => c.name !== "Transfer" && c.name !== "Savings",
-);
-
 function LegacyInput({
   txType,
   amount,
@@ -380,6 +377,11 @@ function LegacyInput({
   category: string;
   setCategory: (v: string) => void;
 }) {
+  const symbol = useCurrencySymbol();
+  const allCategories = useAllCategories();
+  const expenseCategories = allCategories.filter(
+    (c) => c.name !== "Transfer" && c.name !== "Savings"
+  );
   const isIncome = txType === "income";
   const descRef = useRef<any>(null);
 
@@ -394,7 +396,7 @@ function LegacyInput({
 
       {/* Amount */}
       <View style={leg.amountRow}>
-        <Text style={leg.amountPrefix}>₱</Text>
+        <Text style={leg.amountPrefix}>{symbol}</Text>
         <TextInput
           style={leg.amountInput}
           placeholder="0"
@@ -430,7 +432,7 @@ function LegacyInput({
           contentContainerStyle={leg.catStrip}
           keyboardShouldPersistTaps="handled"
         >
-          {EXPENSE_CATEGORIES.map((cat) => {
+          {expenseCategories.map((cat) => {
             const active = category === cat.name;
             return (
               <Pressable
@@ -471,6 +473,7 @@ function LegacyInput({
 
 export default function ModalScreen() {
   const insets = useSafeAreaInsets();
+  const fmt = useFmt();
   const loggingMode    = useUserStore((s) => s.loggingMode);
   const setLoggingMode = useUserStore((s) => s.setLoggingMode);
   const isLegacy = loggingMode === "legacy";
@@ -923,10 +926,7 @@ export default function ModalScreen() {
                                   { color: typeColor },
                                 ]}
                               >
-                                {isExpense ? "−" : "+"} ₱
-                                {parsedEntries
-                                  .reduce((s, e) => s + e.amount, 0)
-                                  .toLocaleString("en-PH")}
+                                {isExpense ? "−" : "+"}{fmt(parsedEntries.reduce((s, e) => s + e.amount, 0))}
                               </Text>
                             </View>
                           </View>

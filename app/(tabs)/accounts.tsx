@@ -19,11 +19,8 @@ import { useAccountStore } from '@/stores/account-store';
 import { useTransactionStore } from '@/stores/transaction-store';
 import { saveTransaction } from '@/lib/storage/transactions';
 import { getCategoryColor } from '@/constants/categories';
+import { useFmt, useCurrencySymbol } from '@/lib/utils/currency';
 import type { Account, Transaction } from '@/types';
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const fmt = (n: number) => '₱' + Math.abs(n).toLocaleString('en-PH', { minimumFractionDigits: 0 });
 
 function fmtDate(ts: number) {
   return new Date(ts).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
@@ -41,6 +38,7 @@ function AddAccountSheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const symbol = useCurrencySymbol();
   const addAccount = useAccountStore((s) => s.addAccount);
   const [name,    setName]    = useState('');
   const [balance, setBalance] = useState('');
@@ -105,9 +103,9 @@ function AddAccountSheet({
 
             {/* Balance */}
             <View style={sh.field}>
-              <Text style={sh.label}>Starting balance (₱)</Text>
+              <Text style={sh.label}>Starting balance ({symbol})</Text>
               <View style={sh.amountRow}>
-                <Text style={sh.amountPrefix}>₱</Text>
+                <Text style={sh.amountPrefix}>{symbol}</Text>
                 <TextInput
                   style={[sh.input, { flex: 1, marginBottom: 0, borderWidth: 0, backgroundColor: 'transparent' }]}
                   placeholder="0"
@@ -159,6 +157,8 @@ function AccountDetailSheet({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const fmt = useFmt();
+  const symbol = useCurrencySymbol();
   const deleteAccount  = useAccountStore((s) => s.deleteAccount);
   const updateAccount  = useAccountStore((s) => s.updateAccount);
   const transactions   = useTransactionStore((s) => s.transactions);
@@ -288,9 +288,9 @@ function AccountDetailSheet({
                   />
                 </View>
                 <View style={sh.field}>
-                  <Text style={sh.label}>Balance (₱)</Text>
+                  <Text style={sh.label}>Balance ({symbol})</Text>
                   <View style={sh.amountRow}>
-                    <Text style={sh.amountPrefix}>₱</Text>
+                    <Text style={sh.amountPrefix}>{symbol}</Text>
                     <TextInput
                       style={[sh.input, { flex: 1, marginBottom: 0, borderWidth: 0, backgroundColor: 'transparent' }]}
                       value={editBal}
@@ -355,7 +355,7 @@ function AccountDetailSheet({
                 />
                 <View style={det.addFormRow}>
                   <View style={det.amountWrap}>
-                    <Text style={det.amountSign}>₱</Text>
+                    <Text style={det.amountSign}>{symbol}</Text>
                     <TextInput
                       style={[sh.input, det.amountInput]}
                       placeholder="0"
@@ -385,7 +385,7 @@ function AccountDetailSheet({
               <Text style={[det.balanceLabel, { color: isNegative ? S.red : S.textSub }]}>Balance</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Text style={[det.balance, { color: isNegative ? S.red : S.text }]}>
-                  {isNegative ? '−' : ''}{fmt(account.balance)}
+                  {isNegative ? '−' : ''}{fmt(Math.abs(account.balance))}
                 </Text>
                 {isNegative && (
                   <View style={det.overdraftBadge}>
@@ -458,6 +458,7 @@ function AccountDetailSheet({
 
 export default function AccountsScreen() {
   const insets   = useSafeAreaInsets();
+  const fmt = useFmt();
   const accounts = useAccountStore((s) => s.accounts);
   const [showAdd,       setShowAdd]       = useState(false);
   const [detailAccount, setDetailAccount] = useState<Account | null>(null);
@@ -484,7 +485,7 @@ export default function AccountsScreen() {
         <View style={styles.heroCard}>
           <Text style={styles.heroEyebrow}>Total balance</Text>
           <Text style={styles.heroAmount}>
-            {total < 0 ? '−' : ''}₱{Math.abs(total).toLocaleString('en-PH')}
+            {total < 0 ? '−' : ''}{fmt(Math.abs(total))}
           </Text>
           <Text style={styles.heroSub}>{accounts.length} account{accounts.length !== 1 ? 's' : ''}</Text>
         </View>
@@ -508,7 +509,7 @@ export default function AccountsScreen() {
                     </View>
                   </View>
                   <Text style={[styles.cardBalance, neg && { color: S.red }]}>
-                    {neg ? '−' : ''}{fmt(account.balance)}
+                    {neg ? '−' : ''}{fmt(Math.abs(account.balance))}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Text style={styles.cardName}>{account.name}</Text>

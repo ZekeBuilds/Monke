@@ -11,11 +11,7 @@ import * as Sharing from 'expo-sharing';
 import { S } from '@/constants/theme';
 import { useTransactionStore } from '@/stores/transaction-store';
 import { getWrapped, type WrappedResult } from '@/lib/ai/wrapped';
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const fmt = (n: number) =>
-  '₱' + Math.round(n).toLocaleString('en-PH', { minimumFractionDigits: 0 });
+import { useFmt } from '@/lib/utils/currency';
 
 const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -130,6 +126,7 @@ const bar = StyleSheet.create({
 
 export default function WrappedScreen() {
   const insets      = useSafeAreaInsets();
+  const fmt = useFmt();
   const cardRef     = useRef<ViewShot>(null);
   const transactions = useTransactionStore((s) => s.transactions);
 
