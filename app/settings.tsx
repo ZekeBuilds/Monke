@@ -14,6 +14,7 @@ import {
   Linking,
   Animated,
 } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { useSwipeDismiss } from '@/hooks/use-swipe-dismiss';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,6 +25,8 @@ import { useBudgetStore } from '@/stores/budget-store';
 import { useFmt, useCurrencySymbol } from '@/lib/utils/currency';
 import { CATEGORIES, useAllCategories } from '@/constants/categories';
 import { useCategoryStore } from '@/stores/category-store';
+import { requestNotificationPermissions } from '@/lib/notifications/permissions';
+import { scheduleAllNotifications, cancelAllNotifications } from '@/lib/notifications/triggers';
 import type { BudgetPeriod, Currency } from '@/types';
 
 const PERIOD_OPTIONS: BudgetPeriod[] = ['Daily', 'Weekly', 'Monthly'];
@@ -727,8 +730,39 @@ export default function SettingsScreen() {
   const globalLimit  = useBudgetStore((s) => s.globalLimit);
   const globalPeriod = useBudgetStore((s) => s.globalPeriod);
 
-  const [notifications, setNotifications] = useState(true);
-  const [weeklyRecap,   setWeeklyRecap]   = useState(true);
+  const notificationsEnabled  = useUserStore((s) => s.notificationsEnabled);
+  const setNotificationsStore = useUserStore((s) => s.setNotifications);
+
+  const handleToggleNotifications = async (val: boolean) => {
+    if (val) {
+      const granted = await requestNotificationPermissions();
+      if (!granted) {
+        Alert.alert('Permission required', 'Enable notifications in your device settings to receive alerts.');
+        return;
+      }
+      setNotificationsStore(true);
+      scheduleAllNotifications().catch(() => null);
+    } else {
+      setNotificationsStore(false);
+      cancelAllNotifications().catch(() => null);
+    }
+  };
+
+  const handleTestNotification = async () => {
+    const granted = await requestNotificationPermissions();
+    if (!granted) {
+      Alert.alert('Permission required', 'Enable notifications in your device settings first.');
+      return;
+    }
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'Monke is working! 🐒',
+        body: 'Notifications are set up correctly.',
+      },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5, repeats: false },
+    });
+    Alert.alert('Test sent', 'You\'ll get a notification in 5 seconds. Background the app to see it.');
+  };
 
   const [editNameOpen,          setEditNameOpen]          = useState(false);
   const [budgetModalOpen,       setBudgetModalOpen]       = useState(false);
@@ -837,14 +871,14 @@ export default function SettingsScreen() {
           <RowToggle
             icon="notifications-outline"
             label="Notifications"
-            value={notifications}
-            onChange={setNotifications}
+            value={notificationsEnabled}
+            onChange={handleToggleNotifications}
           />
-          <RowToggle
-            icon="bar-chart-outline"
-            label="Weekly recap"
-            value={weeklyRecap}
-            onChange={setWeeklyRecap}
+          <RowItem
+            icon="notifications-circle-outline"
+            label="Send test notification"
+            chevron
+            onPress={handleTestNotification}
             last
           />
         </View>

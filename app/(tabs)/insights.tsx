@@ -280,88 +280,111 @@ function AITipsCard({ tips }: { tips: string[] }) {
 
 // ─── Shareable Recap Card ─────────────────────────────────────────────────────
 
-function WrappedCard({ period, data }: { period: Period; data: InsightsData }) {
+type CardTheme = 'dark' | 'orange';
+
+const THEME_COLORS: Record<CardTheme, {
+  bg: string; topBar: string; brand: string; date: string; recapLabel: string;
+  heroAmount: string; heroSub: string; vsBadgeUp: string; vsBadgeDown: string;
+  vsUp: string; vsDown: string; divider: string; catTrack: string;
+  catName: string; catAmt: string; statsBg: string; statDiv: string;
+  statVal: string; statLbl: string; footer: string;
+}> = {
+  dark: {
+    bg: '#111110', topBar: S.orange, brand: '#FFF', date: 'rgba(255,255,255,0.35)',
+    recapLabel: S.orange, heroAmount: '#FFF', heroSub: 'rgba(255,255,255,0.4)',
+    vsBadgeUp: 'rgba(255,255,255,0.08)', vsBadgeDown: 'rgba(248,113,113,0.15)',
+    vsUp: 'rgba(255,255,255,0.55)', vsDown: '#FCA5A5', divider: 'rgba(255,255,255,0.1)',
+    catTrack: 'rgba(255,255,255,0.08)', catName: 'rgba(255,255,255,0.6)', catAmt: '#FFF',
+    statsBg: 'rgba(255,255,255,0.05)', statDiv: 'rgba(255,255,255,0.1)',
+    statVal: '#FFF', statLbl: 'rgba(255,255,255,0.35)', footer: 'rgba(255,255,255,0.2)',
+  },
+  orange: {
+    bg: S.orange, topBar: 'rgba(255,255,255,0.45)', brand: '#FFF', date: 'rgba(255,255,255,0.5)',
+    recapLabel: 'rgba(255,255,255,0.75)', heroAmount: '#FFF', heroSub: 'rgba(255,255,255,0.55)',
+    vsBadgeUp: 'rgba(255,255,255,0.15)', vsBadgeDown: 'rgba(0,0,0,0.15)',
+    vsUp: 'rgba(255,255,255,0.85)', vsDown: 'rgba(255,255,255,0.85)', divider: 'rgba(255,255,255,0.15)',
+    catTrack: 'rgba(255,255,255,0.15)', catName: 'rgba(255,255,255,0.7)', catAmt: '#FFF',
+    statsBg: 'rgba(0,0,0,0.15)', statDiv: 'rgba(255,255,255,0.15)',
+    statVal: '#FFF', statLbl: 'rgba(255,255,255,0.5)', footer: 'rgba(255,255,255,0.35)',
+  },
+};
+
+function WrappedCard({ period, data, theme = 'dark' }: { period: Period; data: InsightsData; theme?: CardTheme }) {
   const fmt = useFmt();
+  const c = THEME_COLORS[theme];
   const isUp = data.vsLast > 0;
   const top3 = data.breakdown.slice(0, 3);
-  const month = new Date().toLocaleDateString("en-PH", {
-    month: "long",
-    year: "numeric",
-  });
+  const month = new Date().toLocaleDateString("en-PH", { month: "long", year: "numeric" });
 
   return (
-    <View style={wc.card}>
-      <View style={wc.topBar} />
+    <View style={[wc.card, { backgroundColor: c.bg }]}>
+      <View style={[wc.topBar, { backgroundColor: c.topBar }]} />
 
       <View style={wc.headerRow}>
-        <Text style={wc.brand}>monke</Text>
-        <Text style={wc.dateLabel}>{month}</Text>
+        <Text style={[wc.brand, { color: c.brand }]}>monke</Text>
+        <Text style={[wc.dateLabel, { color: c.date }]}>{month}</Text>
       </View>
 
-      <Text style={wc.recapLabel}>{period.toUpperCase()}LY RECAP</Text>
+      <Text style={[wc.recapLabel, { color: c.recapLabel }]}>{period.toUpperCase()}LY RECAP</Text>
 
       <View style={wc.heroSection}>
-        <Text style={wc.heroAmount}>{fmt(data.total)}</Text>
-        <Text style={wc.heroSub}>total spent</Text>
+        <Text style={[wc.heroAmount, { color: c.heroAmount }]}>{fmt(data.total)}</Text>
+        <Text style={[wc.heroSub, { color: c.heroSub }]}>total spent</Text>
         {data.vsLast !== 0 && (
-          <View style={[wc.vsBadge, isUp ? wc.vsBadgeUp : wc.vsBadgeDown]}>
-            <Text style={[wc.vsText, isUp ? wc.vsUp : wc.vsDown]}>
-              {isUp ? "↑" : "↓"} {Math.abs(data.vsLast)}% vs last{" "}
-              {period.toLowerCase()}
+          <View style={[wc.vsBadge, { backgroundColor: isUp ? c.vsBadgeUp : c.vsBadgeDown }]}>
+            <Text style={[wc.vsText, { color: isUp ? c.vsUp : c.vsDown }]}>
+              {isUp ? "↑" : "↓"} {Math.abs(data.vsLast)}% vs last {period.toLowerCase()}
             </Text>
           </View>
         )}
       </View>
 
-      <View style={wc.divider} />
+      <View style={[wc.divider, { backgroundColor: c.divider }]} />
 
       {top3.length > 0 && (
         <View style={wc.catSection}>
           {top3.map((item) => (
             <View key={item.category} style={wc.catRow}>
-              <View style={wc.catTrack}>
-                <View
-                  style={[
-                    wc.catBar,
-                    {
-                      width: `${item.pct}%` as any,
-                      backgroundColor: item.color,
-                    },
-                  ]}
-                />
+              <View style={[wc.catTrack, { backgroundColor: c.catTrack }]}>
+                <View style={[wc.catBar, { width: `${item.pct}%` as any, backgroundColor: theme === 'orange' ? 'rgba(255,255,255,0.7)' : item.color }]} />
               </View>
-              <Text style={wc.catName}>{item.category}</Text>
-              <Text style={wc.catAmt}>{fmt(item.amount)}</Text>
+              <Text style={[wc.catName, { color: c.catName }]}>{item.category}</Text>
+              <Text style={[wc.catAmt, { color: c.catAmt }]}>{fmt(item.amount)}</Text>
             </View>
           ))}
         </View>
       )}
 
-      <View style={wc.statsRow}>
+      <View style={[wc.statsRow, { backgroundColor: c.statsBg }]}>
         <View style={wc.stat}>
-          <Text style={wc.statVal}>{data.transactions}</Text>
-          <Text style={wc.statLbl}>transactions</Text>
+          <Text style={[wc.statVal, { color: c.statVal }]}>{data.transactions}</Text>
+          <Text style={[wc.statLbl, { color: c.statLbl }]}>transactions</Text>
         </View>
-        <View style={wc.statDiv} />
+        <View style={[wc.statDiv, { backgroundColor: c.statDiv }]} />
         <View style={wc.stat}>
-          <Text style={wc.statVal}>{fmt(data.avgDay)}</Text>
-          <Text style={wc.statLbl}>avg / day</Text>
+          <Text style={[wc.statVal, { color: c.statVal }]}>{fmt(data.avgDay)}</Text>
+          <Text style={[wc.statLbl, { color: c.statLbl }]}>avg / day</Text>
         </View>
-        <View style={wc.statDiv} />
+        <View style={[wc.statDiv, { backgroundColor: c.statDiv }]} />
         <View style={wc.stat}>
-          <Text style={wc.statVal} numberOfLines={1}>
+          <Text style={[wc.statVal, { color: c.statVal }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
             {data.topCategory}
           </Text>
-          <Text style={wc.statLbl}>top category</Text>
+          <Text style={[wc.statLbl, { color: c.statLbl }]}>top category</Text>
         </View>
       </View>
 
-      <Text style={wc.footer}>monke.app</Text>
+      <Text style={[wc.footer, { color: c.footer }]}>monke.app</Text>
     </View>
   );
 }
 
 // ─── Share Modal ──────────────────────────────────────────────────────────────
+
+const THEME_SWATCHES: { theme: CardTheme; color: string }[] = [
+  { theme: 'dark',   color: '#111110' },
+  { theme: 'orange', color: S.orange },
+];
 
 function ShareModal({
   visible,
@@ -376,6 +399,7 @@ function ShareModal({
 }) {
   const shotRef = useRef<View>(null);
   const [saving, setSaving] = useState(false);
+  const [theme, setTheme] = useState<CardTheme>('dark');
   const { translateY, panHandlers } = useSwipeDismiss(visible, onClose);
 
   const handleShare = async () => {
@@ -416,24 +440,32 @@ function ShareModal({
           <Text style={sm.sub}>
             Share your {period.toLowerCase()}ly spending card
           </Text>
+
           <View ref={shotRef} collapsable={false} style={sm.cardWrap}>
-            <WrappedCard period={period} data={data} />
+            <WrappedCard period={period} data={data} theme={theme} />
           </View>
+
+          {/* Theme picker */}
+          <View style={sm.themeRow}>
+            {THEME_SWATCHES.map(({ theme: t, color }) => (
+              <Pressable
+                key={t}
+                onPress={() => setTheme(t)}
+                style={[sm.swatch, { backgroundColor: color }, theme === t && sm.swatchActive]}
+                hitSlop={8}
+              />
+            ))}
+          </View>
+
           <View style={sm.btnRow}>
             <Pressable
-              style={({ pressed }) => [
-                sm.cancelBtn,
-                pressed && { opacity: 0.6 },
-              ]}
+              style={({ pressed }) => [sm.cancelBtn, pressed && { opacity: 0.6 }]}
               onPress={onClose}
             >
               <Text style={sm.cancelText}>Close</Text>
             </Pressable>
             <Pressable
-              style={({ pressed }) => [
-                sm.shareBtn,
-                pressed && { opacity: 0.85 },
-              ]}
+              style={({ pressed }) => [sm.shareBtn, pressed && { opacity: 0.85 }]}
               onPress={handleShare}
               disabled={saving}
             >
@@ -959,6 +991,23 @@ const sm = StyleSheet.create({
     alignItems: "center",
   },
   shareText: { fontSize: 14, fontWeight: "700", color: "#FFF" },
+  themeRow: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  swatch: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: "transparent",
+  },
+  swatchActive: {
+    borderColor: S.orange,
+    transform: [{ scale: 1.2 }],
+  },
 });
 
 // ─── Screen Styles ────────────────────────────────────────────────────────────
@@ -1118,7 +1167,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "500",
     color: S.textMuted,
-    width: 28,
+    width: 36,
     textAlign: "right",
   },
   breakdownAmount: {

@@ -76,7 +76,8 @@ export async function generateAIInsights(
     vsLast,
     avgDay,
     transactions,
-    breakdown,
+    // Strip display-only fields (color) — Convex validator only accepts category/amount/pct
+    breakdown: breakdown.map(({ category, amount, pct }) => ({ category, amount, pct })),
   });
 
   if (!result?.personality?.title || !Array.isArray(result?.tips)) {

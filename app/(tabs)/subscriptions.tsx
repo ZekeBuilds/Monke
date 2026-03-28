@@ -46,6 +46,22 @@ function fmtDate(d: Date) {
   return d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
 }
 
+function computeNextDue(startDate: Date, frequency: Frequency): number {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  let candidate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+  while (candidate.getTime() < today.getTime()) {
+    if (frequency === 'Monthly') {
+      candidate = new Date(candidate.getFullYear(), candidate.getMonth() + 1, candidate.getDate());
+    } else if (frequency === 'Weekly') {
+      candidate = new Date(candidate.getTime() + 7 * 86_400_000);
+    } else {
+      candidate = new Date(candidate.getFullYear() + 1, candidate.getMonth(), candidate.getDate());
+    }
+  }
+  return candidate.getTime();
+}
+
 // ─── Compact Date Picker ──────────────────────────────────────────────────────
 
 function DatePicker({
@@ -203,12 +219,13 @@ function AddSubSheet({
 
   const handleSave = useCallback(() => {
     if (!canSave) return;
+    const nextDue = computeNextDue(startDate, frequency);
     onAdd({
       name: name.trim(),
       amount: parseFloat(amount),
       frequency,
-      dueDate: fmtDate(startDate),
-      nextDue: startDate.getTime(),
+      dueDate: fmtDate(new Date(nextDue)),
+      nextDue,
       color,
       status: 'active',
       autoDetected: false,
@@ -507,7 +524,7 @@ function SubDetailSheet({
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={det.serviceName}>{sub.name}</Text>
-                    <Text style={det.serviceMeta}>{sub.frequency} · Due {sub.dueDate}</Text>
+                    <Text style={det.serviceMeta}>{sub.frequency} · Due {fmtDate(new Date(sub.nextDue))}</Text>
                   </View>
                   <Toggle value={active} onChange={(val) => onToggle(sub.id, val)} />
                 </View>
@@ -571,7 +588,7 @@ function InsightCard({ subs }: { subs: Subscription[] }) {
   const sub = paused[0];
   return (
     <View style={styles.insightCard}>
-      <Text style={styles.insightLabel}>{sub.name} is paused · due {sub.dueDate}.</Text>
+      <Text style={styles.insightLabel}>{sub.name} is paused · due {fmtDate(new Date(sub.nextDue))}.</Text>
       <Text style={styles.insightBody}>Consider cancelling if you're no longer using it.</Text>
     </View>
   );
@@ -603,7 +620,7 @@ function SubRow({
       <View style={[styles.subDot, { backgroundColor: sub.color }]} />
       <View style={styles.subInfo}>
         <Text style={styles.subName}>{sub.name}</Text>
-        <Text style={styles.subMeta}>{sub.frequency} · Due {sub.dueDate}</Text>
+        <Text style={styles.subMeta}>{sub.frequency} · Due {fmtDate(new Date(sub.nextDue))}</Text>
       </View>
       <View style={styles.subRight}>
         <Text style={styles.subAmount}>{fmt(sub.amount)}</Text>

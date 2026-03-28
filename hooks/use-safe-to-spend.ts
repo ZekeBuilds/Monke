@@ -59,16 +59,29 @@ export function useSafeToSpend(): SafeToSpendResult {
   const transactions = useTransactionStore((s) => s.transactions);
 
   return useMemo(() => {
+    const now = new Date();
     const { start, end, daysLeft, totalDays, daysElapsed } = getPeriodBounds(period);
 
     const spent = transactions
       .filter((tx) => tx.type === 'expense' && tx.date >= start && tx.date <= end)
       .reduce((sum, tx) => sum + tx.amount, 0);
 
-    const safeToSpend    = Math.max(0, limit - spent);
-    const percentUsed    = limit > 0 ? Math.min(spent / limit, 1) : 0;
-    const dailyAvg       = spent / daysElapsed;
-    const projectedTotal = Math.round(dailyAvg * totalDays);
+    const safeToSpend = Math.max(0, limit - spent);
+    const percentUsed = limit > 0 ? Math.min(spent / limit, 1) : 0;
+    const dailyAvg    = spent / daysElapsed;
+
+    // Projection: 3-day rolling average using only days that had actual spending as denominator.
+    // Avoids diluting the rate when the user is new or had a quiet day.
+    const windowDays   = Math.min(3, daysElapsed);
+    const rollingStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (windowDays - 1)).getTime();
+    const rollingTxs   = transactions.filter(
+      (tx) => tx.type === 'expense' && tx.date >= rollingStart && tx.date <= end
+    );
+    const activeDays   = new Set(rollingTxs.map((tx) => new Date(tx.date).toDateString())).size;
+    const rollingSpent = rollingTxs.reduce((sum, tx) => sum + tx.amount, 0);
+    const rollingRate  = rollingSpent / Math.max(1, activeDays);
+    // daysLeft includes today, so remaining days after today = daysLeft - 1
+    const projectedTotal  = Math.round(spent + rollingRate * Math.max(0, daysLeft - 1));
     const projectedOverBy = projectedTotal - limit;
 
     return {

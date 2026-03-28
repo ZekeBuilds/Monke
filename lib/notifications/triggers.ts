@@ -51,7 +51,7 @@ async function schedule(
   channelId = 'default',
 ) {
   const seconds = Math.round(msUntil(triggerDate) / 1000);
-  if (seconds < 60) return; // too soon — skip
+  if (seconds < 5) return; // too soon — skip
 
   await Notifications.scheduleNotificationAsync({
     identifier: id,

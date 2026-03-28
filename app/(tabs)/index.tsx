@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Animated as RNAnimated,
+  ActivityIndicator,
 } from 'react-native';
 import { useSwipeDismiss } from '@/hooks/use-swipe-dismiss';
 import Animated, {
@@ -30,7 +31,12 @@ import { useTransactionStore } from '@/stores/transaction-store';
 import { useSubscriptionStore } from '@/stores/subscription-store';
 import { useDebtStore } from '@/stores/debt-store';
 import { useFmt, useCurrencySymbol } from '@/lib/utils/currency';
+import { checkAndRecord } from '@/lib/ai/rate-limiter';
+import { ConvexHttpClient } from 'convex/browser';
+import { api } from '@/convex/_generated/api';
 import type { BudgetPeriod, Transaction } from '@/types';
+
+const convex = new ConvexHttpClient(process.env.EXPO_PUBLIC_CONVEX_URL!);
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -193,12 +199,12 @@ function HeroCard({ onEditBudget }: { onEditBudget: () => void }) {
       {/* Flippable amount — tap to toggle */}
       <Pressable onPress={handleFlip} style={styles.heroFlipArea}>
         <Animated.View style={frontStyle}>
-          <Text style={styles.heroLabel}>Safe to spend</Text>
-          <Text style={styles.heroAmount}>{fmt(safeToSpend)}</Text>
-        </Animated.View>
-        <Animated.View style={backStyle}>
           <Text style={styles.heroLabel}>Total spent</Text>
           <Text style={styles.heroAmount}>{fmt(spent)}</Text>
+        </Animated.View>
+        <Animated.View style={backStyle}>
+          <Text style={styles.heroLabel}>Safe to spend</Text>
+          <Text style={styles.heroAmount}>{fmt(safeToSpend)}</Text>
         </Animated.View>
         <View style={styles.flipHint}>
           <Ionicons name="swap-horizontal-outline" size={11} color="rgba(255,255,255,0.22)" />
@@ -246,32 +252,151 @@ function TransactionRow({ item, isLast }: { item: Transaction; isLast: boolean }
 // ─── Forecast Card ────────────────────────────────────────────────────────────
 
 function ForecastCard() {
-  const fmt = useFmt();
-  const { projectedTotal, projectedOverBy, limit, daysElapsed, period, spent } = useSafeToSpend();
+  const fmt         = useFmt();
+  const insets      = useSafeAreaInsets();
+  const { projectedTotal, projectedOverBy, limit, period, spent, daysLeft } = useSafeToSpend();
+  const transactions = useTransactionStore((s) => s.transactions);
 
-  // Only meaningful for Weekly/Monthly with at least 2 days of data
-  if (period === 'Daily' || daysElapsed < 2 || spent === 0 || limit === 0) return null;
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [loading, setLoading]     = useState(false);
+  const [result, setResult]       = useState<{ why: string; tip: string } | null>(null);
+  const [error, setError]         = useState<string | null>(null);
 
-  const isOver   = projectedOverBy > 0;
-  const absOver  = Math.abs(projectedOverBy);
-  const pct      = Math.round((absOver / limit) * 100);
+  // Cache key — only re-call AI when the numbers actually change
+  const cacheKey = useRef('');
+  const { translateY, panHandlers } = useSwipeDismiss(sheetOpen, () => setSheetOpen(false));
 
-  const accentColor = isOver ? S.red : S.green;
+  useEffect(() => {
+    if (sheetOpen) translateY.setValue(0);
+  }, [sheetOpen]);
+
+  if (period === 'Daily' || spent === 0 || limit === 0) return null;
+  if (projectedOverBy <= 0) return null;
+
+  const pct = Math.round((projectedOverBy / limit) * 100);
+
+  // Top 3 categories by spend this period
+  const now   = new Date();
+  const start = period === 'Weekly'
+    ? (() => { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); d.setHours(0,0,0,0); return d.getTime(); })()
+    : new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+
+  const catMap = new Map<string, number>();
+  for (const tx of transactions) {
+    if (tx.type === 'expense' && tx.date >= start) {
+      catMap.set(tx.category, (catMap.get(tx.category) ?? 0) + tx.amount);
+    }
+  }
+  const topCategories = Array.from(catMap.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([category, amount]) => ({ category, amount }));
+
+  const handlePress = async () => {
+    setSheetOpen(true);
+
+    const key = `${period}|${Math.round(spent)}|${Math.round(limit)}|${Math.round(projectedOverBy)}|${daysLeft}`;
+    if (key === cacheKey.current && result) return; // already have fresh result
+
+    setLoading(true);
+    setError(null);
+
+    const allowed = await checkAndRecord('forecast');
+    if (!allowed) {
+      setError("You've used your 3 daily AI explanations. Check back tomorrow.");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const res = await convex.action(api.actions.forecastExplain.forecastExplain, {
+        period,
+        spent,
+        limit,
+        overBy: projectedOverBy,
+        daysLeft,
+        topCategories,
+      }) as { why: string; tip: string };
+      cacheKey.current = key;
+      setResult(res);
+    } catch {
+      setError('Could not load explanation. Try again later.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <View style={[styles.forecastCard, { borderColor: accentColor + 'AA' }]}>
-      <View style={styles.forecastRow}>
-        <Text style={styles.forecastLabel}>
-          {isOver ? 'Projected over budget' : 'Projected under budget'}
+    <>
+      <Pressable
+        style={({ pressed }) => [styles.forecastCard, { borderColor: S.red + 'AA', opacity: pressed ? 0.75 : 1 }]}
+        onPress={handlePress}
+      >
+        <View style={styles.forecastRow}>
+          <Text style={styles.forecastLabel}>Projected over budget</Text>
+          <View style={styles.forecastRight}>
+            <Text style={[styles.forecastAmount, { color: S.red }]}>+{fmt(projectedOverBy)}</Text>
+            <Ionicons name="chevron-forward" size={14} color={S.textMuted} />
+          </View>
+        </View>
+        <Text style={styles.forecastSub}>
+          {fmt(projectedTotal)} projected · {pct}% over by end of {period.toLowerCase()}
         </Text>
-        <Text style={[styles.forecastAmount, { color: accentColor }]}>
-          {isOver ? '+' : '−'}{fmt(absOver)}
-        </Text>
-      </View>
-      <Text style={styles.forecastSub}>
-        {fmt(projectedTotal)} projected · {pct}% {isOver ? 'over' : 'under'} by end of {period.toLowerCase()}
-      </Text>
-    </View>
+      </Pressable>
+
+      <Modal visible={sheetOpen} transparent animationType="slide" onRequestClose={() => setSheetOpen(false)}>
+        <View style={fc.overlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSheetOpen(false)} />
+          <RNAnimated.View style={[fc.sheet, { paddingBottom: Math.max(insets.bottom + 16, 32), transform: [{ translateY }] }]}>
+            <View style={fc.handleWrap} {...panHandlers}>
+              <View style={fc.handle} />
+            </View>
+
+            <View style={fc.headerRow}>
+              <View style={[fc.badge, { backgroundColor: S.red + '18' }]}>
+                <Ionicons name="trending-up" size={13} color={S.red} />
+                <Text style={[fc.badgeText, { color: S.red }]}>Over budget</Text>
+              </View>
+              <Text style={fc.overAmount}>+{fmt(projectedOverBy)}</Text>
+            </View>
+
+            <Text style={fc.subtitle}>
+              {fmt(projectedTotal)} projected · {daysLeft} day{daysLeft !== 1 ? 's' : ''} left
+            </Text>
+
+            <View style={fc.divider} />
+
+            {loading ? (
+              <View style={fc.loadingRow}>
+                <ActivityIndicator size="small" color={S.orange} />
+                <Text style={fc.loadingText}>Analyzing your spending...</Text>
+              </View>
+            ) : error ? (
+              <View style={fc.errorBox}>
+                <Ionicons name="information-circle-outline" size={16} color={S.textMuted} />
+                <Text style={fc.errorText}>{error}</Text>
+              </View>
+            ) : result ? (
+              <View style={fc.resultWrap}>
+                <View style={fc.resultBlock}>
+                  <Text style={fc.resultLabel}>WHY</Text>
+                  <Text style={fc.resultBody}>{result.why}</Text>
+                </View>
+                <View style={[fc.resultBlock, fc.resultBlockLast]}>
+                  <Text style={[fc.resultLabel, { color: S.orange }]}>SUGGESTION</Text>
+                  <Text style={fc.resultBody}>{result.tip}</Text>
+                </View>
+              </View>
+            ) : null}
+
+            <View style={fc.footer}>
+              <Ionicons name="sparkles-outline" size={11} color={S.textMuted} />
+              <Text style={fc.footerText}>AI · 3 explanations/day</Text>
+            </View>
+          </RNAnimated.View>
+        </View>
+      </Modal>
+    </>
   );
 }
 
@@ -592,6 +717,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: S.text,
+  },
+  forecastRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   forecastAmount: {
     fontSize: 17,
@@ -952,5 +1082,122 @@ const bm = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+});
+
+// ─── Forecast sheet styles ─────────────────────────────────────────────────────
+
+const fc = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  sheet: {
+    backgroundColor: S.bgSurface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.07,
+    shadowRadius: 16,
+    elevation: 24,
+  },
+  handleWrap: { alignItems: 'center', paddingVertical: 6 },
+  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: S.border },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: S.radiusPill,
+  },
+  badgeText: { fontSize: 12, fontWeight: '700' },
+  overAmount: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: S.red,
+    letterSpacing: -1,
+  },
+  subtitle: {
+    fontSize: 13,
+    color: S.textMuted,
+    fontWeight: '400',
+    marginTop: -4,
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: S.border,
+    marginVertical: 4,
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 16,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: S.textSub,
+    fontWeight: '400',
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 13,
+    color: S.textSub,
+    lineHeight: 20,
+  },
+  resultWrap: { gap: 12 },
+  resultBlock: {
+    backgroundColor: S.bgPage,
+    borderRadius: S.radiusMd,
+    padding: 14,
+    gap: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
+  },
+  resultBlockLast: {
+    borderColor: S.orange + '44',
+    backgroundColor: S.orangeSoft,
+  },
+  resultLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: S.textMuted,
+    letterSpacing: 0.4,
+  },
+  resultBody: {
+    fontSize: 14,
+    color: S.text,
+    lineHeight: 21,
+    fontWeight: '400',
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    justifyContent: 'center',
+    paddingTop: 4,
+    paddingBottom: 2,
+  },
+  footerText: {
+    fontSize: 11,
+    color: S.textMuted,
+    fontWeight: '400',
   },
 });

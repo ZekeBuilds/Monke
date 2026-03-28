@@ -9,6 +9,7 @@
  */
 
 import type * as accounts from "../accounts.js";
+import type * as actions_forecastExplain from "../actions/forecastExplain.js";
 import type * as actions_parseEntry from "../actions/parseEntry.js";
 import type * as actions_prompts_insights from "../actions/prompts/insights.js";
 import type * as actions_prompts_parseExpense from "../actions/prompts/parseExpense.js";
@@ -31,6 +32,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   accounts: typeof accounts;
+  "actions/forecastExplain": typeof actions_forecastExplain;
   "actions/parseEntry": typeof actions_parseEntry;
   "actions/prompts/insights": typeof actions_prompts_insights;
   "actions/prompts/parseExpense": typeof actions_prompts_parseExpense;

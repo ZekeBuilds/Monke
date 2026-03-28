@@ -18,6 +18,7 @@ const LIMITS: Record<string, number> = {
   insights:  5,
   voice:    20,
   scan:     10,
+  forecast:  3,
 };
 
 interface RateLimitStore {
@@ -43,7 +44,7 @@ async function saveStore(store: RateLimitStore): Promise<void> {
  * Check if the call is within the rate limit and record it.
  * Returns `true` if allowed, `false` if the daily limit is exceeded.
  */
-export async function checkAndRecord(type: 'parse' | 'insights' | 'voice' | 'scan'): Promise<boolean> {
+export async function checkAndRecord(type: 'parse' | 'insights' | 'voice' | 'scan' | 'forecast'): Promise<boolean> {
   const store = await getStore();
   const now = Date.now();
   const cutoff = now - DAY_MS;
@@ -62,7 +63,7 @@ export async function checkAndRecord(type: 'parse' | 'insights' | 'voice' | 'sca
 }
 
 /** Returns how many AI calls of this type remain in the current 24h window. */
-export async function getRemainingCalls(type: 'parse' | 'insights' | 'voice' | 'scan'): Promise<number> {
+export async function getRemainingCalls(type: 'parse' | 'insights' | 'voice' | 'scan' | 'forecast'): Promise<number> {
   const store = await getStore();
   const cutoff = Date.now() - DAY_MS;
   const recent = (store[type] ?? []).filter((t) => t > cutoff);
