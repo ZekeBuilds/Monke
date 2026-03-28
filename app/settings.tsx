@@ -14,7 +14,6 @@ import {
   Linking,
   Animated,
 } from 'react-native';
-import * as Notifications from 'expo-notifications';
 import { useSwipeDismiss } from '@/hooks/use-swipe-dismiss';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -748,21 +747,6 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleTestNotification = async () => {
-    const granted = await requestNotificationPermissions();
-    if (!granted) {
-      Alert.alert('Permission required', 'Enable notifications in your device settings first.');
-      return;
-    }
-    await Notifications.scheduleNotificationAsync({
-      content: {
-        title: 'Monke is working! 🐒',
-        body: 'Notifications are set up correctly.',
-      },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5, repeats: false },
-    });
-    Alert.alert('Test sent', 'You\'ll get a notification in 5 seconds. Background the app to see it.');
-  };
 
   const [editNameOpen,          setEditNameOpen]          = useState(false);
   const [budgetModalOpen,       setBudgetModalOpen]       = useState(false);
@@ -873,12 +857,6 @@ export default function SettingsScreen() {
             label="Notifications"
             value={notificationsEnabled}
             onChange={handleToggleNotifications}
-          />
-          <RowItem
-            icon="notifications-circle-outline"
-            label="Send test notification"
-            chevron
-            onPress={handleTestNotification}
             last
           />
         </View>
