@@ -25,6 +25,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 import { useSafeToSpend } from '@/hooks/use-safe-to-spend';
+import { useBudgetProgress } from '@/hooks/use-budget-progress';
 import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useTransactionStore } from '@/stores/transaction-store';
@@ -400,39 +401,83 @@ function ForecastCard() {
   );
 }
 
-// ─── Subscriptions Card ───────────────────────────────────────────────────────
+// ─── Tile Row (Recurring + Budgets) ──────────────────────────────────────────
 
-function SubscriptionsCard() {
-  const fmt = useFmt();
-  const subs = useSubscriptionStore((s) => s.subscriptions);
+function RecurringTile() {
+  const fmt    = useFmt();
+  const subs   = useSubscriptionStore((s) => s.subscriptions);
   const active = subs.filter((s) => s.status === 'active');
-  const total = active.reduce((sum, s) => {
+  const total  = active.reduce((sum, s) => {
     if (s.frequency === 'Weekly') return sum + s.amount * 4.33;
     if (s.frequency === 'Yearly') return sum + s.amount / 12;
     return sum + s.amount;
   }, 0);
 
-  if (active.length === 0) return null;
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.tile, pressed && { opacity: 0.75 }]}
+      onPress={() => router.push('/(tabs)/subscriptions')}
+    >
+      <View style={styles.tileTopRow}>
+        <Text style={styles.tileLabel}>Recurring</Text>
+        <Ionicons name="chevron-forward" size={12} color={S.textMuted} />
+      </View>
+      <Text style={styles.tileAmount}>
+        {active.length > 0 ? fmt(Math.round(total)) : '—'}
+      </Text>
+      <Text style={styles.tileSub}>
+        {active.length > 0 ? `${active.length} active · /mo` : 'No subscriptions'}
+      </Text>
+    </Pressable>
+  );
+}
+
+function BudgetsTile() {
+  const progress  = useBudgetProgress();
+  const sorted    = [...progress].sort((a, b) => b.percent - a.percent);
+  const overCount = progress.filter((p) => p.isOver).length;
+  const warnCount = progress.filter((p) => p.isWarning && !p.isOver).length;
+  const worst     = sorted[0];
+
+  let statusText = 'Tap to set limits';
+  let statusWarn = false;
+  if (progress.length > 0) {
+    if (overCount > 0) {
+      statusText = `${overCount} over limit`;
+      statusWarn = true;
+    } else if (warnCount > 0) {
+      statusText = `${worst.budget.category} ${Math.round(worst.percent * 100)}%`;
+      statusWarn = true;
+    } else {
+      statusText = 'All within limits';
+    }
+  }
 
   return (
     <Pressable
-      style={({ pressed }) => [styles.card, pressed && { opacity: 0.75 }]}
-      onPress={() => router.push('/(tabs)/subscriptions')}
+      style={({ pressed }) => [styles.tile, pressed && { opacity: 0.75 }]}
+      onPress={() => router.push('/budgets' as any)}
     >
-      <View style={{ flex: 1 }}>
-        <Text style={styles.cardTitle}>Recurring this month</Text>
-        <Text style={styles.cardSub}>
-          {active.length === 0 ? 'No subscriptions tracked' : `${active.length} active subscription${active.length !== 1 ? 's' : ''}`}
-        </Text>
+      <View style={styles.tileTopRow}>
+        <Text style={styles.tileLabel}>Budgets</Text>
+        <Ionicons name="chevron-forward" size={12} color={S.textMuted} />
       </View>
-      <View style={styles.cardRight}>
-        <Text style={[styles.cardAmount, active.length > 0 && { color: S.orange }]}>
-          {active.length > 0 ? fmt(Math.round(total)) : '—'}
-        </Text>
-        {active.length > 0 && <Text style={styles.cardAmountSub}>this month</Text>}
-      </View>
-      <Ionicons name="chevron-forward" size={14} color={S.textMuted} />
+      <Text style={[styles.tileAmount, progress.length === 0 && { color: S.textMuted, fontSize: 17 }]}>
+        {progress.length > 0 ? `${progress.length} set` : 'None set'}
+      </Text>
+      <Text style={[styles.tileSub, statusWarn && { color: S.orange }]}>
+        {statusText}
+      </Text>
     </Pressable>
+  );
+}
+
+function TileRow() {
+  return (
+    <View style={styles.tileRow}>
+      <RecurringTile />
+      <BudgetsTile />
+    </View>
   );
 }
 
@@ -529,7 +574,7 @@ export default function HomeScreen() {
 
         <ForecastCard />
 
-        <SubscriptionsCard />
+        <TileRow />
 
         <UtangCard />
 
@@ -731,6 +776,43 @@ const styles = StyleSheet.create({
   forecastSub: {
     fontSize: 12,
     color: S.textSub,
+  },
+
+  // Tile row
+  tileRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  tile: {
+    flex: 1,
+    backgroundColor: S.bgSurface,
+    borderRadius: S.radiusLg,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
+    gap: 5,
+  },
+  tileTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  tileLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: S.textSub,
+  },
+  tileAmount: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: S.text,
+    letterSpacing: -0.8,
+  },
+  tileSub: {
+    fontSize: 12,
+    color: S.textMuted,
+    fontWeight: '400',
   },
 
   // Card (subscriptions, etc.)
@@ -1201,3 +1283,4 @@ const fc = StyleSheet.create({
     fontWeight: '400',
   },
 });
+

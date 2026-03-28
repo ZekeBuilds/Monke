@@ -34,7 +34,7 @@ export const useBudgetStore = create<BudgetState>()(
       globalPeriod: 'Monthly',
 
       addBudget: (budget) => {
-        const newBudget: Budget = { ...budget, id: uid(), spent: 0 };
+        const newBudget: Budget = { period: 'Monthly', ...budget, id: uid(), spent: 0 };
         set((s) => ({ budgets: [...s.budgets, newBudget] }));
         return newBudget;
       },

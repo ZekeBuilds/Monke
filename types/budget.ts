@@ -6,6 +6,7 @@ export interface Budget {
   color: string;
   limit: number;
   spent: number;
+  period: BudgetPeriod;
   periodStart?: number; // unix timestamp
   periodEnd?: number;   // unix timestamp
 }

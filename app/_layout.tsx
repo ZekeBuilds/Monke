@@ -86,6 +86,10 @@ export default function RootLayout() {
           name="debts"
           options={{ headerShown: false, animation: "slide_from_right" }}
         />
+        <Stack.Screen
+          name="budgets"
+          options={{ headerShown: false, animation: "slide_from_right" }}
+        />
       </Stack>
       <StatusBar style="dark" />
     </ConvexProvider>
