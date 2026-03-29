@@ -16,14 +16,15 @@ export const forecastExplain = action({
     if (!key) throw new Error('GROQ_API_KEY not configured');
 
     const cats = args.topCategories.map(c => `${c.category} ₱${Math.round(c.amount)}`).join(', ');
-    const userMsg = `${args.period} budget ₱${Math.round(args.limit)}. Spent ₱${Math.round(args.spent)}, projected ₱${Math.round(args.overBy)} over. ${args.daysLeft} days left. Top: ${cats}.`;
+    const catNames = args.topCategories.map(c => c.category).join(', ');
+    const userMsg = `${args.period} budget ₱${Math.round(args.limit)}. Spent ₱${Math.round(args.spent)}, projected ₱${Math.round(args.overBy)} over. ${args.daysLeft} days left. Top categories (ONLY these exist): ${cats}.`;
 
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
         model: 'llama-3.1-8b-instant',
-        temperature: 0.6,
+        temperature: 0.4,
         max_tokens: 120,
         response_format: { type: 'json_object' },
         messages: [
@@ -31,12 +32,13 @@ export const forecastExplain = action({
             role: 'system',
             content: `Budget assistant for Filipinos. Reply ONLY with JSON: {"why":"one sentence why spending is on track to exceed budget","tip":"one short actionable suggestion"}.
 
-Rules for the tip:
+CRITICAL rules:
+- The user's actual spending categories are provided. Do NOT mention or reference ANY category not in that list.
+- Your tip MUST be about one of the actual categories listed — never invent or assume categories.
 - Food & Dining, Groceries, Transport, Bills, Health are ESSENTIALS — never suggest cutting these.
-- Only suggest reducing discretionary categories: Shopping, Coffee, Entertainment, Subscriptions, or similar non-essentials.
-- If all top categories are essentials, suggest raising the budget instead of cutting spending.
-- Be specific to what's actually in their top categories — don't give generic advice.
-- One sentence, casual, direct. No fluff.`,
+- Only suggest reducing: Shopping, Coffee, Entertainment, Subscriptions, or other non-essentials — but ONLY if they appear in the provided list.
+- If all provided categories are essentials, suggest raising the budget instead.
+- One sentence, casual, direct. No fluff. Reference only: ${catNames}.`,
           },
           { role: 'user', content: userMsg },
         ],

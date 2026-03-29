@@ -10,6 +10,7 @@ interface TransactionState {
   addTransaction: (tx: Omit<Transaction, 'id'>) => Transaction;
   updateTransaction: (id: string, updates: Partial<Transaction>) => void;
   deleteTransaction: (id: string) => void;
+  clearAll: () => void;
 
   // Queries (computed selectors — call inside components)
   getByAccount: (accountId: string) => Transaction[];
@@ -46,6 +47,8 @@ export const useTransactionStore = create<TransactionState>()(
         set((s) => ({
           transactions: s.transactions.filter((tx) => tx.id !== id),
         })),
+
+      clearAll: () => set({ transactions: [] }),
 
       getByAccount: (accountId) =>
         get().transactions.filter((tx) => tx.accountId === accountId),

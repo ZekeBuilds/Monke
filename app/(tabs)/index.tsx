@@ -412,6 +412,8 @@ function RecurringTile() {
     if (s.frequency === 'Yearly') return sum + s.amount / 12;
     return sum + s.amount;
   }, 0);
+  const preview = active.slice(0, 3);
+  const overflow = active.length - preview.length;
 
   return (
     <Pressable
@@ -422,35 +424,54 @@ function RecurringTile() {
         <Text style={styles.tileLabel}>Recurring</Text>
         <Ionicons name="chevron-forward" size={12} color={S.textMuted} />
       </View>
-      <Text style={styles.tileAmount}>
-        {active.length > 0 ? fmt(Math.round(total)) : '—'}
-      </Text>
-      <Text style={styles.tileSub}>
-        {active.length > 0 ? `${active.length} active · /mo` : 'No subscriptions'}
-      </Text>
+
+      {active.length > 0 ? (
+        <>
+          <View style={styles.tileAmountRow}>
+            <Text style={styles.tileValue}>{fmt(Math.round(total))}</Text>
+            <Text style={styles.tileValueUnit}>/mo</Text>
+          </View>
+          <View style={styles.tileDotsRow}>
+            {preview.map((s) => (
+              <View key={s.id} style={styles.tileDotChip}>
+                <View style={[styles.tileDot, { backgroundColor: s.color }]} />
+                <Text style={styles.tileDotLabel} numberOfLines={1}>{s.name}</Text>
+              </View>
+            ))}
+            {overflow > 0 && (
+              <Text style={styles.tileOverflow}>+{overflow}</Text>
+            )}
+          </View>
+        </>
+      ) : (
+        <>
+          <View style={styles.tileAmountRow}>
+            <Text style={[styles.tileValue, { color: S.textMuted }]}>₱0</Text>
+            <Text style={styles.tileValueUnit}>/mo</Text>
+          </View>
+          <Text style={styles.tileSub}>No subscriptions</Text>
+        </>
+      )}
     </Pressable>
   );
 }
 
 function BudgetsTile() {
-  const progress  = useBudgetProgress();
-  const sorted    = [...progress].sort((a, b) => b.percent - a.percent);
-  const overCount = progress.filter((p) => p.isOver).length;
-  const warnCount = progress.filter((p) => p.isWarning && !p.isOver).length;
-  const worst     = sorted[0];
+  const progress = useBudgetProgress();
+  const sorted   = [...progress].sort((a, b) => b.percent - a.percent);
+  const worst    = sorted[0];
+  const onTrack  = progress.filter((p) => !p.isOver && !p.isWarning).length;
 
-  let statusText = 'Tap to set limits';
-  let statusWarn = false;
-  if (progress.length > 0) {
-    if (overCount > 0) {
-      statusText = `${overCount} over limit`;
-      statusWarn = true;
-    } else if (warnCount > 0) {
-      statusText = `${worst.budget.category} ${Math.round(worst.percent * 100)}%`;
-      statusWarn = true;
-    } else {
-      statusText = 'All within limits';
-    }
+  const hasAny   = progress.length > 0;
+
+  let mainText = '—';
+  let subText  = 'No limits set';
+
+  if (hasAny) {
+    // Show the highest-usage category as the main stat
+    mainText = worst.budget.category;
+    const pct = Math.round(worst.percent * 100);
+    subText   = `${pct}% used · ${progress.length} limit${progress.length !== 1 ? 's' : ''}`;
   }
 
   return (
@@ -462,12 +483,12 @@ function BudgetsTile() {
         <Text style={styles.tileLabel}>Budgets</Text>
         <Ionicons name="chevron-forward" size={12} color={S.textMuted} />
       </View>
-      <Text style={[styles.tileAmount, progress.length === 0 && { color: S.textMuted, fontSize: 17 }]}>
-        {progress.length > 0 ? `${progress.length} set` : 'None set'}
+
+      <Text style={[styles.tileValue, !hasAny && { color: S.textMuted }, hasAny && { fontSize: 15 }]}>
+        {mainText}
       </Text>
-      <Text style={[styles.tileSub, statusWarn && { color: S.orange }]}>
-        {statusText}
-      </Text>
+
+      <Text style={styles.tileSub}>{subText}</Text>
     </Pressable>
   );
 }
@@ -549,16 +570,9 @@ export default function HomeScreen() {
 
   return (
     <>
-      <ScrollView
-        style={styles.root}
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: insets.top + 20, paddingBottom: 120 },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Header */}
-        <View style={styles.header}>
+      <View style={[styles.root]}>
+        {/* Sticky header */}
+        <View style={[styles.stickyHeader, { paddingTop: insets.top + 12 }]}>
           <View>
             <Text style={styles.headerMonth}>{monthLabel.toUpperCase()}</Text>
             <Text style={styles.headerGreeting}>
@@ -570,6 +584,14 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: 120 },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <HeroCard onEditBudget={() => setEditBudgetVisible(true)} />
 
         <ForecastCard />
@@ -600,6 +622,7 @@ export default function HomeScreen() {
           </View>
         )}
       </ScrollView>
+      </View>
       <BudgetEditModal
         visible={editBudgetVisible}
         current={globalLimit}
@@ -623,15 +646,18 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
+    paddingTop: 16,
     gap: 10,
   },
 
-  // Header
-  header: {
+  // Sticky header
+  stickyHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    backgroundColor: S.bgPage,
   },
   headerMonth: {
     fontSize: 12,
@@ -788,10 +814,10 @@ const styles = StyleSheet.create({
     backgroundColor: S.bgSurface,
     borderRadius: S.radiusLg,
     paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingVertical: 13,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: S.border,
-    gap: 5,
+    gap: 7,
   },
   tileTopRow: {
     flexDirection: 'row',
@@ -799,18 +825,56 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tileLabel: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 11,
+    fontWeight: '500',
     color: S.textSub,
+    letterSpacing: 0.2,
   },
-  tileAmount: {
-    fontSize: 22,
-    fontWeight: '800',
+  tileAmountRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 2,
+  },
+  tileValue: {
+    fontSize: 18,
+    fontWeight: '500',
     color: S.text,
-    letterSpacing: -0.8,
+    letterSpacing: -0.3,
+  },
+  tileValueUnit: {
+    fontSize: 12,
+    fontWeight: '400',
+    color: S.textMuted,
+  },
+  tileDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+  tileDotChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  tileDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  tileDotLabel: {
+    fontSize: 11,
+    color: S.textSub,
+    fontWeight: '400',
+    maxWidth: 54,
+  },
+  tileOverflow: {
+    fontSize: 11,
+    color: S.textMuted,
+    fontWeight: '400',
   },
   tileSub: {
-    fontSize: 12,
+    fontSize: 11,
     color: S.textMuted,
     fontWeight: '400',
   },

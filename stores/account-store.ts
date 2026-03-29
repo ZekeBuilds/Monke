@@ -13,6 +13,7 @@ interface AccountState {
   deleteAccount: (id: string) => void;
   adjustBalance: (id: string, delta: number) => void; // negative = debit, positive = credit
   setDefault: (id: string) => void;
+  clearAll: () => void;
 
   // Queries
   getDefault: () => Account | undefined;
@@ -62,6 +63,8 @@ export const useAccountStore = create<AccountState>()(
         set((s) => ({
           accounts: s.accounts.map((a) => ({ ...a, isDefault: a.id === id })),
         })),
+
+      clearAll: () => set({ accounts: DEFAULT_ACCOUNTS }),
 
       getDefault: () => get().accounts.find((a) => a.isDefault) ?? get().accounts[0],
 

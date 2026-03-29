@@ -14,6 +14,8 @@ import {
   Linking,
   Animated,
 } from 'react-native';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { useSwipeDismiss } from '@/hooks/use-swipe-dismiss';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +23,10 @@ import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
+import { useTransactionStore } from '@/stores/transaction-store';
+import { useAccountStore } from '@/stores/account-store';
+import { useSubscriptionStore } from '@/stores/subscription-store';
+import { useDebtStore } from '@/stores/debt-store';
 import { useFmt, useCurrencySymbol } from '@/lib/utils/currency';
 import { CATEGORIES, useAllCategories } from '@/constants/categories';
 import { useCategoryStore } from '@/stores/category-store';
@@ -756,22 +762,76 @@ export default function SettingsScreen() {
 
   const initials = name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2) || '?';
 
-  const handleSignOut = () => {
-    Alert.alert('Sign out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => {} },
-    ]);
-  };
+  const transactions   = useTransactionStore((s) => s.transactions);
+  const clearTxns      = useTransactionStore((s) => s.clearAll);
+  const clearAccounts  = useAccountStore((s) => s.clearAll);
+  const clearBudgets   = useBudgetStore((s) => s.clearAll);
+  const clearSubs      = useSubscriptionStore((s) => s.clearAll);
+  const clearDebts     = useDebtStore((s) => s.clearAll);
+  const resetUser      = useUserStore((s) => s.reset);
 
-  const handleDeleteAccount = () => {
+  const handleResetData = () => {
     Alert.alert(
-      'Delete account',
-      'This will permanently delete your account and all your data. This cannot be undone.',
+      'Reset all data',
+      'This will delete all your transactions, accounts, budgets, and subscriptions. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: () => {} },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: () =>
+            Alert.alert(
+              'Are you sure?',
+              'All your data will be permanently deleted.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Yes, reset everything',
+                  style: 'destructive',
+                  onPress: () => {
+                    clearTxns();
+                    clearAccounts();
+                    clearBudgets();
+                    clearSubs();
+                    clearDebts();
+                    resetUser();
+                  },
+                },
+              ],
+            ),
+        },
       ],
     );
+  };
+
+  const handleExportCSV = async () => {
+    if (transactions.length === 0) {
+      Alert.alert('No data', 'You have no transactions to export yet.');
+      return;
+    }
+    const escape = (v: string) => `"${(v ?? '').replace(/"/g, '""')}"`;
+    const header = 'Date,Merchant,Category,Type,Amount,Account,Notes';
+    const rows = transactions.map((tx) => {
+      const date = new Date(tx.date).toISOString().split('T')[0];
+      return [
+        date,
+        escape(tx.merchant),
+        escape(tx.category),
+        tx.type,
+        tx.amount.toFixed(2),
+        escape(tx.accountId ?? ''),
+        escape(tx.notes ?? ''),
+      ].join(',');
+    });
+    const csv = [header, ...rows].join('\n');
+    try {
+      const filename = `monke-transactions-${new Date().toISOString().split('T')[0]}.csv`;
+      const path = `${FileSystem.cacheDirectory}${filename}`;
+      await FileSystem.writeAsStringAsync(path, csv, { encoding: FileSystem.EncodingType.UTF8 });
+      await Sharing.shareAsync(path, { mimeType: 'text/csv', dialogTitle: 'Export transactions' });
+    } catch {
+      Alert.alert('Export failed', 'Could not export the CSV file.');
+    }
   };
 
   return (
@@ -871,21 +931,21 @@ export default function SettingsScreen() {
           <RowItem icon="information-circle-outline" label="Version"          value="1.0.0" last />
         </View>
 
-        {/* ── Account ── */}
-        <SectionLabel label="Account" />
+        {/* ── Data ── */}
+        <SectionLabel label="Data" />
         <View style={styles.group}>
           <RowItem
-            icon="log-out-outline"
-            label="Sign out"
-            destructive
-            onPress={handleSignOut}
+            icon="download-outline"
+            label="Export transactions (CSV)"
+            chevron
+            onPress={handleExportCSV}
           />
           <RowItem
             icon="trash-outline"
-            label="Delete account"
+            label="Reset all data"
             destructive
             last
-            onPress={handleDeleteAccount}
+            onPress={handleResetData}
           />
         </View>
       </ScrollView>

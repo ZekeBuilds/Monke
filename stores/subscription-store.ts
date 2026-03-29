@@ -11,6 +11,7 @@ interface SubscriptionState {
   updateSubscription: (id: string, updates: Partial<Subscription>) => void;
   deleteSubscription: (id: string) => void;
   toggleStatus: (id: string) => void;
+  clearAll: () => void;
 
   // Queries
   getActive: () => Subscription[];
@@ -73,6 +74,8 @@ export const useSubscriptionStore = create<SubscriptionState>()(
           .reduce((sum, s) => sum + monthlyAmount(s), 0),
 
       getYearlyTotal: () => get().getMonthlyTotal() * 12,
+
+      clearAll: () => set({ subscriptions: [] }),
     }),
     {
       name: 'subscription-store',

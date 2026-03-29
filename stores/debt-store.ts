@@ -26,6 +26,7 @@ interface DebtState {
   payDebt:    (id: string, paidAmount: number) => void;
   settleDebt: (id: string) => void;
   deleteDebt: (id: string) => void;
+  clearAll: () => void;
 
   getUnsettled:     () => Debt[];
   getTotalOwedToMe: () => number;
@@ -71,6 +72,8 @@ export const useDebtStore = create<DebtState>()(
 
       deleteDebt: (id) =>
         set((s) => ({ debts: s.debts.filter((d) => d.id !== id) })),
+
+      clearAll: () => set({ debts: [] }),
 
       getUnsettled: () => get().debts.filter((d) => !d.settled),
 

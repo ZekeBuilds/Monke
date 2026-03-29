@@ -15,6 +15,7 @@ interface BudgetState {
   setSpent: (id: string, spent: number) => void;
   setGlobalLimit: (limit: number) => void;
   setGlobalPeriod: (period: BudgetPeriod) => void;
+  clearAll: () => void;
 
   // Queries
   getByCategory: (category: string) => Budget | undefined;
@@ -54,6 +55,8 @@ export const useBudgetStore = create<BudgetState>()(
 
       setGlobalLimit: (globalLimit) => set({ globalLimit }),
       setGlobalPeriod: (globalPeriod) => set({ globalPeriod }),
+
+      clearAll: () => set({ budgets: [], globalLimit: 0, globalPeriod: 'Monthly' }),
 
       getByCategory: (category) =>
         get().budgets.find((b) => b.category === category),

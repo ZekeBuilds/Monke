@@ -17,10 +17,10 @@ import { S } from '@/constants/theme';
 import { useUserStore } from '@/stores/user-store';
 import { useBudgetStore } from '@/stores/budget-store';
 import { useAccountStore } from '@/stores/account-store';
-import { getCurrencySymbol } from '@/lib/utils/currency';
-import type { BudgetPeriod, AccountType, Currency } from '@/types';
+import type { BudgetPeriod, AccountType } from '@/types';
 
-const TOTAL_STEPS = 7;
+const TOTAL_STEPS = 6;
+const SYMBOL = '₱';
 
 // ─── Animated Progress Bar ────────────────────────────────────────────────────
 
@@ -107,43 +107,7 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
   );
 }
 
-// ─── Step 2: Currency ─────────────────────────────────────────────────────────
-
-const CURRENCY_LIST: { code: Currency; symbol: string; name: string; flag: string }[] = [
-  { code: 'PHP', symbol: '₱',  name: 'Philippine Peso',  flag: '🇵🇭' },
-  { code: 'USD', symbol: '$',  name: 'US Dollar',        flag: '🇺🇸' },
-  { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar', flag: '🇸🇬' },
-  { code: 'JPY', symbol: '¥',  name: 'Japanese Yen',     flag: '🇯🇵' },
-  { code: 'EUR', symbol: '€',  name: 'Euro',             flag: '🇪🇺' },
-];
-
-function CurrencyStep({ onNext }: { onNext: (currency: Currency) => void }) {
-  return (
-    <View style={s.stepWrap}>
-      <View style={s.headingBlock}>
-        <Text style={s.heading}>Your{'\n'}currency.</Text>
-        <Text style={s.sub}>Pick what you spend in. You can change this in settings anytime.</Text>
-      </View>
-      <View style={s.currencyList}>
-        {CURRENCY_LIST.map(c => (
-          <Pressable
-            key={c.code}
-            style={({ pressed }) => [s.currencyRow, pressed && { opacity: 0.7 }]}
-            onPress={() => onNext(c.code)}
-          >
-            <Text style={s.currencyFlag}>{c.flag}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={s.currencyName}>{c.name}</Text>
-            </View>
-            <Text style={s.currencySymbol}>{c.symbol}</Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-// ─── Step 3: Budget ───────────────────────────────────────────────────────────
+// ─── Step 2: Budget ───────────────────────────────────────────────────────────
 
 type PeriodConfig = {
   key: BudgetPeriod;
@@ -181,26 +145,29 @@ function getPeriods(symbol: string): PeriodConfig[] {
 
 function BudgetStep({
   name,
-  symbol,
   onNext,
 }: {
   name: string;
-  symbol: string;
   onNext: (period: BudgetPeriod, amount: number) => void;
 }) {
-  const PERIODS = getPeriods(symbol);
+  const PERIODS = getPeriods(SYMBOL);
   const [period, setPeriod] = useState<BudgetPeriod | null>(null);
   const [amount, setAmount] = useState('');
+  const scrollRef = useRef<ScrollView>(null);
   const parsed = parseFloat(amount.replace(/,/g, ''));
   const canContinue = period !== null && !isNaN(parsed) && parsed > 0;
   const cfg = PERIODS.find(p => p.key === period);
 
+  const handleSelectPeriod = (key: BudgetPeriod) => {
+    setPeriod(key);
+    setAmount('');
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 120);
+  };
+
   return (
-    <KeyboardAvoidingView
-      behavior="padding"
-      style={{ flex: 1 }}
-    >
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <ScrollView
+        ref={scrollRef}
         style={{ flex: 1 }}
         contentContainerStyle={s.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -220,10 +187,9 @@ function BudgetStep({
             return (
               <Pressable
                 key={p.key}
-                onPress={() => { setPeriod(p.key); setAmount(''); }}
+                onPress={() => handleSelectPeriod(p.key)}
                 style={[s.periodCard, active && s.periodCardActive]}
               >
-                {/* Card top row */}
                 <View style={s.periodTop}>
                   <Text style={[s.periodLabel, active && s.periodLabelActive]}>
                     {p.label}
@@ -234,13 +200,12 @@ function BudgetStep({
                 </View>
                 <Text style={[s.periodSub, active && s.periodSubActive]}>{p.sub}</Text>
 
-                {/* Expanded amount input */}
                 {active && (
                   <View style={s.periodAmountWrap}>
                     <View style={s.periodDivider} />
                     <Text style={s.periodAmountLabel}>{p.key.toUpperCase()} LIMIT</Text>
                     <View style={s.periodAmountRow}>
-                      <Text style={s.periodPeso}>{symbol}</Text>
+                      <Text style={s.periodPeso}>{SYMBOL}</Text>
                       <TextInput
                         style={s.periodAmountInput}
                         placeholder={p.placeholder}
@@ -262,81 +227,414 @@ function BudgetStep({
             );
           })}
         </View>
-
-        <Pressable
-          style={[s.cta, !canContinue && s.ctaOff, { marginTop: 8 }]}
-          onPress={() => canContinue && onNext(period!, parsed)}
-          disabled={!canContinue}
-        >
-          <Text style={[s.ctaLabel, !canContinue && s.ctaLabelOff]}>Continue</Text>
-        </Pressable>
       </ScrollView>
+
+      {/* Continue — always at bottom, never scrolls away */}
+      <Pressable
+        style={[s.cta, !canContinue && s.ctaOff, { marginBottom: 4 }]}
+        onPress={() => canContinue && onNext(period!, parsed)}
+        disabled={!canContinue}
+      >
+        <Text style={[s.ctaLabel, !canContinue && s.ctaLabelOff]}>Continue</Text>
+      </Pressable>
     </KeyboardAvoidingView>
   );
 }
 
 // ─── Step 3: Subscriptions count toward budget ────────────────────────────────
 
+const SUBS_OPTIONS = [
+  {
+    value: true,
+    label: 'Include them',
+    icon: 'funnel-outline' as const,
+    title: 'Everything in one budget',
+    desc: 'Netflix, Spotify, and others chip away at your budget just like regular spending.',
+    bullets: ['One number tells the full story', 'Easier to stay accountable', 'Great if subscriptions are a big chunk of your spending'],
+    barSpend: 0.44,
+    barSubs: 0.19,
+    barLabel: '₱9,500 of ₱15,000 used',
+  },
+  {
+    value: false,
+    label: 'Track separately',
+    icon: 'layers-outline' as const,
+    title: 'Separate views, less noise',
+    desc: 'Your budget tracks only active spending. Subscriptions live on their own dedicated tab.',
+    bullets: ['Budget feels cleaner day-to-day', 'Subscriptions on a separate screen', 'Good if subs are fixed and predictable'],
+    barSpend: 0.44,
+    barSubs: 0,
+    barLabel: '₱6,600 of ₱15,000 used',
+  },
+] as const;
+
 function SubsCountStep({ onNext }: { onNext: (count: boolean) => void }) {
+  const [selected, setSelected] = useState<boolean>(true);
+  const current = SUBS_OPTIONS.find(o => o.value === selected)!;
+
   return (
     <View style={s.stepWrap}>
       <View style={s.headingBlock}>
         <Text style={s.heading}>Subs &{'\n'}budget?</Text>
-        <Text style={s.sub}>
-          Should subscriptions like Netflix and Spotify count toward your spending budget?
-        </Text>
+        <Text style={s.sub}>Should subscriptions count toward your budget?</Text>
       </View>
 
-      <View style={s.choiceList}>
-        <Pressable style={s.choiceCard} onPress={() => onNext(true)}>
-          <View style={s.choiceTop}>
-            <Text style={s.choiceTitle}>Yes, include them</Text>
-            <Text style={s.choiceEmoji}>📊</Text>
-          </View>
-          <Text style={s.choiceSub}>Subscription charges reduce your available budget.</Text>
-        </Pressable>
-        <Pressable style={s.choiceCard} onPress={() => onNext(false)}>
-          <View style={s.choiceTop}>
-            <Text style={s.choiceTitle}>No, track separately</Text>
-            <Text style={s.choiceEmoji}>🗂️</Text>
-          </View>
-          <Text style={s.choiceSub}>Subscriptions are tracked on their own, budget stays clean.</Text>
-        </Pressable>
+      {/* Segmented selector */}
+      <View style={s.seg}>
+        {SUBS_OPTIONS.map(opt => (
+          <Pressable
+            key={String(opt.value)}
+            style={[s.segBtn, selected === opt.value && s.segBtnActive]}
+            onPress={() => setSelected(opt.value)}
+          >
+            <Text style={[s.segBtnText, selected === opt.value && s.segBtnTextActive]}>
+              {opt.label}
+            </Text>
+          </Pressable>
+        ))}
       </View>
+
+      {/* Info card */}
+      <View style={s.subsCard}>
+        <View style={s.subsCardTop}>
+          <View style={s.subsCardIconWrap}>
+            <Ionicons name={current.icon} size={22} color={S.orange} />
+          </View>
+          <Text style={s.subsCardTitle}>{current.title}</Text>
+        </View>
+        <Text style={s.subsCardDesc}>{current.desc}</Text>
+
+        {/* Mini budget bar mockup */}
+        <View style={s.subsMockWrap}>
+          <Text style={s.subsMockLabel}>BUDGET PREVIEW</Text>
+          <View style={s.subsMockBar}>
+            <View style={[s.subsMockFill, { flex: current.barSpend }]} />
+            {current.barSubs > 0 && (
+              <View style={[s.subsMockSubsFill, { flex: current.barSubs }]} />
+            )}
+            <View style={{ flex: 1 - current.barSpend - current.barSubs }} />
+          </View>
+          <View style={s.subsMockLegend}>
+            <View style={s.subsMockLegendItem}>
+              <View style={[s.subsMockDot, { backgroundColor: S.orange }]} />
+              <Text style={s.subsMockLegendText}>Spending</Text>
+            </View>
+            {current.barSubs > 0 && (
+              <View style={s.subsMockLegendItem}>
+                <View style={[s.subsMockDot, { backgroundColor: S.orange + '60' }]} />
+                <Text style={s.subsMockLegendText}>Subscriptions</Text>
+              </View>
+            )}
+            <Text style={s.subsMockAmount}>{current.barLabel}</Text>
+          </View>
+        </View>
+
+        {/* Bullets */}
+        <View style={s.subsBullets}>
+          {current.bullets.map(b => (
+            <View key={b} style={s.subsBulletRow}>
+              <View style={s.subsBulletDot} />
+              <Text style={s.subsBulletText}>{b}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <View style={{ flex: 1 }} />
+
+      <Pressable style={s.cta} onPress={() => onNext(selected)}>
+        <Text style={s.ctaLabel}>Continue</Text>
+      </Pressable>
     </View>
   );
 }
 
 // ─── Step 4: Logging mode ─────────────────────────────────────────────────────
 
-function LoggingModeStep({ onNext }: { onNext: (mode: 'smart' | 'legacy') => void }) {
+// Static mock of the actual modal sheet — Smart (AI text) mode
+function SmartModalPreview() {
   return (
-    <View style={s.stepWrap}>
+    <View style={mp.sheet} pointerEvents="none">
+      <View style={mp.handle} />
+      {/* Type toggle + mode badge */}
+      <View style={mp.titleRow}>
+        <View style={mp.typeSwitch}>
+          <View style={[mp.typeSeg, { backgroundColor: S.red }]}>
+            <Text style={[mp.typeSegText, { color: '#fff' }]}>− Expense</Text>
+          </View>
+          <View style={mp.typeSeg}>
+            <Text style={mp.typeSegText}>+ Income</Text>
+          </View>
+        </View>
+        <View style={mp.badgeRow}>
+          <View style={mp.aiBadge}>
+            <Ionicons name="sparkles-outline" size={9} color={S.orange} />
+            <Text style={mp.aiBadgeText}>AI</Text>
+          </View>
+          <View style={mp.closeBtn}>
+            <Ionicons name="close" size={13} color={S.textSub} />
+          </View>
+        </View>
+      </View>
+      {/* Mode tabs */}
+      <View style={mp.modeTabs}>
+        {(['Type', 'Voice', 'Scan'] as const).map((label, i) => {
+          const icon = i === 0 ? 'pencil-outline' : i === 1 ? 'mic-outline' : 'camera-outline';
+          const active = i === 0;
+          return (
+            <View key={label} style={[mp.modeTab, active && mp.modeTabActive]}>
+              <Ionicons name={icon as any} size={12} color={active ? S.orange : S.textMuted} />
+              <Text style={[mp.modeTabText, active && { color: S.orange }]}>{label}</Text>
+            </View>
+          );
+        })}
+      </View>
+      {/* Text input */}
+      <View style={mp.input}>
+        <Text style={mp.inputText}>jollibee 150, grab 90</Text>
+        <View style={mp.cursor} />
+      </View>
+      {/* Preview card */}
+      <View style={mp.preview}>
+        <Text style={mp.previewLabel}>PREVIEW</Text>
+        <View style={mp.previewRow}>
+          <Text style={mp.previewMerchant}>Jollibee, Grab</Text>
+          <View style={mp.catBadge}>
+            <Text style={mp.catBadgeText}>2 entries</Text>
+          </View>
+          <Text style={mp.previewAmount}>−₱240</Text>
+        </View>
+      </View>
+      {/* Account chips */}
+      <View style={mp.accountRow}>
+        {['GCash', 'Cash', 'Maya'].map((a, i) => (
+          <View key={a} style={[mp.accountChip, i === 0 && mp.accountChipActive]}>
+            <Text style={[mp.accountChipText, i === 0 && mp.accountChipTextActive]}>{a}</Text>
+          </View>
+        ))}
+      </View>
+      {/* Log button */}
+      <View style={mp.logBtn}>
+        <Text style={mp.logBtnText}>Log</Text>
+      </View>
+    </View>
+  );
+}
+
+// Static mock — Manual mode
+function ManualModalPreview() {
+  return (
+    <View style={mp.sheet} pointerEvents="none">
+      <View style={mp.handle} />
+      <View style={mp.titleRow}>
+        <View style={mp.typeSwitch}>
+          <View style={[mp.typeSeg, { backgroundColor: S.red }]}>
+            <Text style={[mp.typeSegText, { color: '#fff' }]}>− Expense</Text>
+          </View>
+          <View style={mp.typeSeg}>
+            <Text style={mp.typeSegText}>+ Income</Text>
+          </View>
+        </View>
+        <View style={mp.badgeRow}>
+          <View style={[mp.aiBadge, { backgroundColor: S.bgPage }]}>
+            <Ionicons name="pencil-outline" size={9} color={S.textMuted} />
+            <Text style={[mp.aiBadgeText, { color: S.textMuted }]}>Manual</Text>
+          </View>
+          <View style={mp.closeBtn}>
+            <Ionicons name="close" size={13} color={S.textSub} />
+          </View>
+        </View>
+      </View>
+      <View style={mp.modeTabs}>
+        {(['Type', 'Voice', 'Scan'] as const).map((label, i) => {
+          const icon = i === 0 ? 'pencil-outline' : i === 1 ? 'mic-outline' : 'camera-outline';
+          const active = i === 0;
+          return (
+            <View key={label} style={[mp.modeTab, active && mp.modeTabActive]}>
+              <Ionicons name={icon as any} size={12} color={active ? S.orange : S.textMuted} />
+              <Text style={[mp.modeTabText, active && { color: S.orange }]}>{label}</Text>
+            </View>
+          );
+        })}
+      </View>
+      {/* Amount row */}
+      <View style={mp.amountRow}>
+        <Text style={mp.amountPrefix}>₱</Text>
+        <Text style={mp.amountValue}>150</Text>
+      </View>
+      {/* Description */}
+      <View style={mp.descRow}>
+        <Text style={mp.descText}>Jollibee</Text>
+      </View>
+      {/* Category strip */}
+      <View style={mp.catStrip}>
+        {[{name:'Food & Dining', color: S.dotAmber}, {name:'Transport', color: S.dotBlue}, {name:'Groceries', color: S.dotGreen}].map((cat, i) => (
+          <View key={cat.name} style={[mp.catChip, i === 0 && { backgroundColor: cat.color + '18', borderColor: cat.color }]}>
+            <Text style={[mp.catChipText, i === 0 && { color: cat.color, fontWeight: '700' }]}>{cat.name}</Text>
+          </View>
+        ))}
+      </View>
+      {/* Account chips */}
+      <View style={mp.accountRow}>
+        {['GCash', 'Cash', 'Maya'].map((a, i) => (
+          <View key={a} style={[mp.accountChip, i === 0 && mp.accountChipActive]}>
+            <Text style={[mp.accountChipText, i === 0 && mp.accountChipTextActive]}>{a}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={mp.logBtn}>
+        <Text style={mp.logBtnText}>Log</Text>
+      </View>
+    </View>
+  );
+}
+
+const mp = StyleSheet.create({
+  sheet: {
+    backgroundColor: S.bgSurface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 18,
+    paddingTop: 8,
+    paddingBottom: 16,
+    gap: 11,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
+    marginTop: 14,
+    overflow: 'hidden',
+  },
+  handle: {
+    width: 32, height: 4, borderRadius: 2,
+    backgroundColor: S.border, alignSelf: 'center', marginBottom: -2,
+  },
+  titleRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+  },
+  typeSwitch: {
+    flexDirection: 'row', backgroundColor: S.bgPage,
+    borderRadius: S.radiusPill, borderWidth: 1, borderColor: S.border,
+    padding: 2, gap: 2,
+  },
+  typeSeg: {
+    paddingVertical: 4, paddingHorizontal: 10, borderRadius: S.radiusPill, alignItems: 'center',
+  },
+  typeSegText: { fontSize: 11, fontWeight: '600', color: S.textMuted },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  aiBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 3,
+    backgroundColor: S.orange + '18', borderRadius: S.radiusPill,
+    paddingHorizontal: 7, paddingVertical: 3,
+    borderWidth: 1, borderColor: S.border,
+  },
+  aiBadgeText: { fontSize: 10, fontWeight: '600', color: S.orange },
+  closeBtn: {
+    width: 24, height: 24, borderRadius: 12,
+    backgroundColor: S.bgPage, borderWidth: 1, borderColor: S.border,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  modeTabs: {
+    flexDirection: 'row', backgroundColor: S.bgPage,
+    borderRadius: 10, borderWidth: 1, borderColor: S.border,
+    padding: 2, gap: 2,
+  },
+  modeTab: {
+    flex: 1, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: 4, paddingVertical: 6, borderRadius: 8,
+  },
+  modeTabActive: {
+    backgroundColor: S.bgSurface,
+    shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 }, elevation: 1,
+  },
+  modeTabText: { fontSize: 11, fontWeight: '600', color: S.textMuted },
+  // Smart: text input
+  input: {
+    backgroundColor: S.bgPage, borderRadius: 13, borderWidth: 1, borderColor: S.border,
+    paddingHorizontal: 14, paddingVertical: 11,
+    flexDirection: 'row', alignItems: 'center', gap: 2,
+  },
+  inputText: { fontSize: 15, color: S.text, fontWeight: '400', flex: 1 },
+  cursor: { width: 1.5, height: 15, backgroundColor: S.orange, borderRadius: 1 },
+  preview: {
+    backgroundColor: S.bgPage, borderRadius: 12, borderWidth: 1, borderColor: S.border,
+    paddingHorizontal: 14, paddingVertical: 10, gap: 5,
+  },
+  previewLabel: { fontSize: 8, fontWeight: '700', letterSpacing: 1.4, color: S.textMuted },
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  previewMerchant: { fontSize: 13, fontWeight: '500', color: S.text, flex: 1 },
+  catBadge: { backgroundColor: S.bgPage, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2, borderWidth: 1, borderColor: S.border },
+  catBadgeText: { fontSize: 10, fontWeight: '500', color: S.textSub },
+  previewAmount: { fontSize: 13, fontWeight: '600', color: S.red },
+  // Manual: amount row
+  amountRow: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: S.bgPage, borderRadius: 13, borderWidth: 1, borderColor: S.border,
+    paddingHorizontal: 14, paddingVertical: 10,
+  },
+  amountPrefix: { fontSize: 18, fontWeight: '700', color: S.textSub, marginRight: 4 },
+  amountValue: { fontSize: 24, fontWeight: '700', color: S.text, letterSpacing: -0.8 },
+  descRow: {
+    backgroundColor: S.bgPage, borderRadius: 12, borderWidth: 1, borderColor: S.border,
+    paddingHorizontal: 14, paddingVertical: 10,
+  },
+  descText: { fontSize: 13, color: S.text, fontWeight: '400' },
+  catStrip: { flexDirection: 'row', gap: 6 },
+  catChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9,
+    borderWidth: 1, borderColor: S.border, backgroundColor: S.bgPage,
+  },
+  catChipText: { fontSize: 11, fontWeight: '500', color: S.textMuted },
+  // Shared
+  accountRow: { flexDirection: 'row', gap: 5 },
+  accountChip: {
+    paddingHorizontal: 11, paddingVertical: 6,
+    borderRadius: S.radiusPill, borderWidth: 1, borderColor: S.border, backgroundColor: S.bgPage,
+  },
+  accountChipActive: { backgroundColor: S.bgDark, borderColor: S.bgDark },
+  accountChipText: { fontSize: 12, fontWeight: '600', color: S.textSub },
+  accountChipTextActive: { color: '#fff' },
+  logBtn: {
+    backgroundColor: S.orange, borderRadius: S.radiusPill,
+    paddingVertical: 13, alignItems: 'center',
+  },
+  logBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+});
+
+function LoggingModeStep({ onNext }: { onNext: (mode: 'smart' | 'legacy') => void }) {
+  const [mode, setMode] = useState<'smart' | 'legacy'>('smart');
+
+  return (
+    <View style={[s.stepWrap, { gap: 16 }]}>
       <View style={s.headingBlock}>
         <Text style={s.heading}>How do you{'\n'}want to log?</Text>
         <Text style={s.sub}>You can change this anytime in settings.</Text>
       </View>
 
-      <View style={s.choiceList}>
-        <Pressable style={s.choiceCard} onPress={() => onNext('smart')}>
-          <View style={s.choiceTop}>
-            <Text style={s.choiceTitle}>Smart</Text>
-            <Text style={s.choiceEmoji}>✦</Text>
-          </View>
-          <Text style={s.choiceSub}>
-            Type naturally — "jollibee 150, grab 90" — and AI parses everything for you.
-          </Text>
+      {/* Segmented selector */}
+      <View style={s.seg}>
+        <Pressable
+          style={[s.segBtn, mode === 'smart' && s.segBtnActive]}
+          onPress={() => setMode('smart')}
+        >
+          <Text style={[s.segBtnText, mode === 'smart' && s.segBtnTextActive]}>Smart</Text>
         </Pressable>
-        <Pressable style={s.choiceCard} onPress={() => onNext('legacy')}>
-          <View style={s.choiceTop}>
-            <Text style={s.choiceTitle}>Manual</Text>
-            <Text style={s.choiceEmoji}>📝</Text>
-          </View>
-          <Text style={s.choiceSub}>
-            Fill in the merchant, amount, and category yourself. Classic and simple.
-          </Text>
+        <Pressable
+          style={[s.segBtn, mode === 'legacy' && s.segBtnActive]}
+          onPress={() => setMode('legacy')}
+        >
+          <Text style={[s.segBtnText, mode === 'legacy' && s.segBtnTextActive]}>Manual</Text>
         </Pressable>
       </View>
+
+      {/* Preview swaps based on selection */}
+      {mode === 'smart' ? <SmartModalPreview /> : <ManualModalPreview />}
+
+      <View style={{ flex: 1 }} />
+
+      <Pressable style={s.cta} onPress={() => onNext(mode)}>
+        <Text style={s.ctaLabel}>Continue</Text>
+      </Pressable>
     </View>
   );
 }
@@ -586,14 +884,11 @@ export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
   const [step,           setStep]           = useState(0);
   const [name,           setName]           = useState('');
-  const [currency,       setCurrencyVal]    = useState<Currency>('PHP');
   const [period,         setPeriod]         = useState<BudgetPeriod>('Monthly');
   const [budget,         setBudget]         = useState(15000);
   const [subsCount,      setSubsCount]      = useState(false);
   const [loggingModeVal, setLoggingModeVal] = useState<'smart' | 'legacy'>('smart');
   const [acctSetup,      setAcctSetup]      = useState<AccountSetupResult | null>(null);
-
-  const symbol = getCurrencySymbol(currency);
 
   const {
     setName: saveUserName,
@@ -611,7 +906,7 @@ export default function OnboardingScreen() {
 
   const handleFinish = (notifEnabled: boolean) => {
     saveUserName(name);
-    setCurrency(currency);
+    setCurrency('PHP');
     setNotifications(notifEnabled);
     setGlobalPeriod(period);
     setGlobalLimit(budget);
@@ -663,8 +958,8 @@ export default function OnboardingScreen() {
         <Pressable
           onPress={goNext}
           hitSlop={16}
-          style={[s.navBtn, s.navBtnRight, (step === 0 || step >= 6) && s.navBtnHidden]}
-          disabled={step === 0 || step >= 6}
+          style={[s.navBtn, s.navBtnRight, (step === 0 || step >= 5) && s.navBtnHidden]}
+          disabled={step === 0 || step >= 5}
         >
           <Text style={s.skipLabel}>Skip</Text>
         </Pressable>
@@ -676,25 +971,21 @@ export default function OnboardingScreen() {
           <NameStep onNext={n => { setName(n); goNext(); }} />
         )}
         {step === 1 && (
-          <CurrencyStep onNext={c => { setCurrencyVal(c); goNext(); }} />
-        )}
-        {step === 2 && (
           <BudgetStep
             name={name}
-            symbol={symbol}
             onNext={(p, a) => { setPeriod(p); setBudget(a); goNext(); }}
           />
         )}
-        {step === 3 && (
+        {step === 2 && (
           <SubsCountStep onNext={(count) => { setSubsCount(count); goNext(); }} />
         )}
-        {step === 4 && (
+        {step === 3 && (
           <LoggingModeStep onNext={(mode) => { setLoggingModeVal(mode); goNext(); }} />
         )}
-        {step === 5 && (
-          <AccountsStep symbol={symbol} onNext={(result) => { setAcctSetup(result); goNext(); }} />
+        {step === 4 && (
+          <AccountsStep symbol={SYMBOL} onNext={(result) => { setAcctSetup(result); goNext(); }} />
         )}
-        {step === 6 && (
+        {step === 5 && (
           <NotifStep onNext={(enabled) => { handleFinish(enabled); }} />
         )}
       </View>
@@ -790,7 +1081,7 @@ const s = StyleSheet.create({
   logoName: {
     fontSize: 20,
     fontWeight: '800',
-    color: S.text,
+    color: S.orange,
     letterSpacing: -0.8,
   },
 
@@ -934,74 +1225,121 @@ const s = StyleSheet.create({
     fontWeight: '400',
   },
 
-  // ─── Steps 3–4: Choice cards (subs / logging) ───────────────────────
+  // ─── Step 3: Subs info card ──────────────────────────────────────────
 
-  choiceList: {
-    gap: 12,
-  },
-  choiceCard: {
+  subsCard: {
     backgroundColor: S.bgSurface,
     borderRadius: 20,
     borderWidth: 1.5,
     borderColor: S.border,
-    padding: 20,
-    gap: 8,
-    ...S.shadowSm,
-  },
-  choiceTop: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-  },
-  choiceTitle: {
-    fontSize: 18,
-    fontWeight: '700' as const,
-    color: S.text,
-    letterSpacing: -0.3,
-  },
-  choiceEmoji: {
-    fontSize: 22,
-  },
-  choiceSub: {
-    fontSize: 14,
-    color: S.textSub,
-    lineHeight: 22,
-    fontWeight: '400' as const,
-  },
-
-  // ─── Step 2: Currency ────────────────────────────────────────────────
-
-  currencyList: {
-    gap: 10,
-  },
-  currencyRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    backgroundColor: S.bgSurface,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: S.border,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    padding: 18,
     gap: 14,
     ...S.shadowSm,
   },
-  currencyFlag: {
-    fontSize: 24,
+  subsCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
-  currencyName: {
-    fontSize: 16,
-    fontWeight: '600' as const,
+  subsCardIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: S.orange + '15',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subsCardTitle: {
+    fontSize: 17,
+    fontWeight: '700',
     color: S.text,
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
+    flex: 1,
   },
-  currencySymbol: {
-    fontSize: 18,
-    fontWeight: '700' as const,
+  subsCardDesc: {
+    fontSize: 14,
+    color: S.textSub,
+    lineHeight: 22,
+    fontWeight: '400',
+  },
+  subsMockWrap: {
+    gap: 8,
+    paddingTop: 2,
+  },
+  subsMockLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.4,
     color: S.textMuted,
   },
+  subsMockBar: {
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: S.border,
+    flexDirection: 'row',
+    overflow: 'hidden',
+  },
+  subsMockFill: {
+    backgroundColor: S.orange,
+    borderRadius: 5,
+  },
+  subsMockSubsFill: {
+    backgroundColor: S.orange + '55',
+  },
+  subsMockLegend: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  subsMockLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  subsMockDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  subsMockLegendText: {
+    fontSize: 12,
+    color: S.textSub,
+    fontWeight: '500',
+  },
+  subsMockAmount: {
+    fontSize: 12,
+    color: S.textMuted,
+    fontWeight: '400',
+    marginLeft: 'auto',
+  },
+  subsBullets: {
+    gap: 8,
+    paddingTop: 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: S.border,
+  },
+  subsBulletRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  subsBulletDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: S.orange,
+    marginTop: 7,
+  },
+  subsBulletText: {
+    flex: 1,
+    fontSize: 13,
+    color: S.textSub,
+    lineHeight: 20,
+    fontWeight: '400',
+  },
 
-  // ─── Step 6: Notifications ───────────────────────────────────────────
+  // ─── Step 5: Notifications ───────────────────────────────────────────
 
   notifList: {
     gap: 0,
@@ -1245,5 +1583,42 @@ const s = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: S.orange,
+  },
+
+  // ─── Segmented control (Subs + Logging steps) ───────────────────────
+
+  seg: {
+    flexDirection: 'row',
+    backgroundColor: S.bgSurface,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: S.border,
+    padding: 3,
+    gap: 3,
+  },
+  segBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderRadius: 10,
+  },
+  segBtnActive: {
+    backgroundColor: S.orange,
+  },
+  segBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: S.textMuted,
+    letterSpacing: -0.2,
+  },
+  segBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  segDesc: {
+    fontSize: 14,
+    color: S.textSub,
+    lineHeight: 22,
+    fontWeight: '400',
+    textAlign: 'center',
   },
 });
