@@ -22,6 +22,7 @@ import { router } from 'expo-router';
 import { S } from '@/constants/theme';
 import { useTransactionStore } from '@/stores/transaction-store';
 import { useAccountStore } from '@/stores/account-store';
+import { deleteTransaction } from '@/lib/storage/transactions';
 import { useFmt, useCurrencySymbol } from '@/lib/utils/currency';
 import { getCategoryColor, useAllCategories } from '@/constants/categories';
 import type { Transaction as StoreTx } from '@/types';
@@ -116,11 +117,11 @@ function EditSheet({
 
   const [kbHeight, setKbHeight] = useState(0);
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardWillShow', (e) => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setKbHeight(e.endCoordinates.height);
     });
-    const hide = Keyboard.addListener('keyboardWillHide', () => {
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => {
       LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setKbHeight(0);
     });
@@ -317,7 +318,6 @@ export default function HistoryScreen() {
   const fmt = useFmt();
   const storeTxs       = useTransactionStore((s) => s.transactions);
   const updateInStore  = useTransactionStore((s) => s.updateTransaction);
-  const deleteInStore  = useTransactionStore((s) => s.deleteTransaction);
 
   const adjustBalance = useAccountStore((s) => s.adjustBalance);
 
@@ -358,7 +358,7 @@ export default function HistoryScreen() {
   };
 
   const handleDelete = (id: string) => {
-    deleteInStore(id);
+    deleteTransaction(id);
   };
 
   return (

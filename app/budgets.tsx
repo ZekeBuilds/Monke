@@ -104,7 +104,7 @@ function OverallBudgetEditSheet({
     <Modal visible={visible} transparent animationType="none" onRequestClose={handleClose}>
       <View style={sh.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView behavior="padding">
           <Animated.View style={[sh.sheet, { transform: [{ translateY }] }]}>
             <View style={sh.handleArea} {...panHandlers}>
               <View style={sh.handle} />
@@ -291,7 +291,7 @@ function AddBudgetSheet({
     <Modal visible={visible} transparent animationType="none" onRequestClose={handleClose}>
       <View style={sh.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView behavior="padding">
           <Animated.View style={[sh.sheet, { transform: [{ translateY }] }]}>
             <View style={sh.handleArea} {...panHandlers}>
               <View style={sh.handle} />

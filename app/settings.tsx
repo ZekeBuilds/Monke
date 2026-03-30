@@ -395,7 +395,7 @@ function CategoryManagerSheet({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={cm.overlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior="padding"
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <Animated.View style={[cm.sheet, { paddingBottom: Math.max(insets.bottom + 8, 24), transform: [{ translateY }] }]}>

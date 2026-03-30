@@ -203,7 +203,7 @@ export const MERCHANTS_SEED: MerchantEntry[] = [
     canonical: "Starbucks",
     category: "Coffee",
     color: S.dotAmber,
-    aliases: ["starbucks", "sbux", "starbuck", "starbs", "starbux", "strbcks"],
+    aliases: ["starbucks", "sb", "starbuck", "starbs", "starbux", "strbcks"],
   },
 
   {

@@ -12,7 +12,6 @@ import { useDebtStore, type DebtDirection, type Debt } from '@/stores/debt-store
 import { useAccountStore } from '@/stores/account-store';
 import { saveTransaction } from '@/lib/storage/transactions';
 import { getCategoryColor } from '@/constants/categories';
-import { parseUtang, looksLikeUtang } from '@/lib/parsers/utang-parser';
 import { useFmt, useCurrencySymbol } from '@/lib/utils/currency';
 
 function timeAgo(ts: number): string {
@@ -114,20 +113,18 @@ function AddDebtModal({
 }: {
   visible: boolean;
   onClose: () => void;
-  onAdd: (direction: DebtDirection, person: string, amount: number, reason: string, accountId: string) => void;
+  onAdd: (direction: DebtDirection, person: string, amount: number, reason: string, accountId: string, affectsAccount: boolean) => void;
 }) {
-  const fmt = useFmt();
   const symbol = useCurrencySymbol();
   const accounts       = useAccountStore((s) => s.accounts);
   const defaultAccount = useAccountStore((s) => s.getDefault)();
 
-  const [input, setInput]         = useState('');
-  const [direction, setDirection] = useState<DebtDirection>('owed_to_me');
-  const [person, setPerson]       = useState('');
-  const [amount, setAmount]       = useState('');
-  const [reason, setReason]       = useState('');
-  const [accountId, setAccountId] = useState(defaultAccount?.id ?? accounts[0]?.id ?? '');
-  const [parsed, setParsed]       = useState<{ person: string; amount: number; reason: string; direction: DebtDirection } | null>(null);
+  const [direction, setDirection]           = useState<DebtDirection>('owed_to_me');
+  const [person, setPerson]                 = useState('');
+  const [amount, setAmount]                 = useState('');
+  const [reason, setReason]                 = useState('');
+  const [accountId, setAccountId]           = useState(defaultAccount?.id ?? accounts[0]?.id ?? '');
+  const [affectsAccount, setAffectsAccount] = useState(true);
 
   const { translateY, panHandlers, reset } = useDragSheet(onClose);
 
@@ -140,25 +137,11 @@ function AddDebtModal({
     }
   }, [visible]);
 
-  const handleInputChange = useCallback((text: string) => {
-    setInput(text);
-    setParsed(null);
-    if (looksLikeUtang(text)) {
-      const result = parseUtang(text);
-      if (result) {
-        setParsed(result);
-        setPerson(result.person);
-        setAmount(String(result.amount));
-        setReason(result.reason);
-        setDirection(result.direction);
-      }
-    }
-  }, []);
-
   const handleClose = () => {
     reset();
-    setInput(''); setParsed(null); setPerson(''); setAmount(''); setReason('');
+    setPerson(''); setAmount(''); setReason('');
     setDirection('owed_to_me');
+    setAffectsAccount(true);
     onClose();
   };
 
@@ -169,11 +152,11 @@ function AddDebtModal({
       Alert.alert('Missing info', 'Enter a person name and amount.');
       return;
     }
-    if (!accountId) {
+    if (affectsAccount && !accountId) {
       Alert.alert('Pick an account', 'Choose which account this came from or went to.');
       return;
     }
-    onAdd(direction, p, n, reason.trim(), accountId);
+    onAdd(direction, p, n, reason.trim(), accountId, affectsAccount);
     handleClose();
   };
 
@@ -181,7 +164,7 @@ function AddDebtModal({
     <Modal visible={visible} transparent animationType="none" onRequestClose={handleClose}>
       <View style={am.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView behavior="padding">
           <Animated.View style={[am.sheet, { transform: [{ translateY }] }]}>
           <View style={am.handleArea} {...panHandlers}>
             <View style={am.handle} />
@@ -207,29 +190,7 @@ function AddDebtModal({
             </Pressable>
           </View>
 
-          {/* Smart input */}
-          <View style={am.inputWrap}>
-            <TextInput
-              style={am.smartInput}
-              placeholder='"utang sa si Jake 500 Jollibee"'
-              placeholderTextColor={S.textMuted}
-              value={input}
-              onChangeText={handleInputChange}
-              returnKeyType="done"
-              autoCorrect={false}
-            />
-            {parsed && (
-              <View style={am.parsedBadge}>
-                <Ionicons name="checkmark-circle" size={13} color={S.green} />
-                <Text style={am.parsedText}>
-                  {parsed.direction === 'owed_to_me' ? `${parsed.person} owes you` : `You owe ${parsed.person}`}
-                  {' '}{fmt(parsed.amount)}{parsed.reason ? ` · ${parsed.reason}` : ''}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {/* Manual fields */}
+          {/* Fields */}
           <View style={am.manualRow}>
             <TextInput
               style={[am.field, { flex: 2 }]}
@@ -263,11 +224,26 @@ function AddDebtModal({
             autoCorrect={false}
           />
 
-          {/* Account picker */}
-          <Text style={am.accountLabel}>
-            {direction === 'owed_to_me' ? 'Deducted from' : 'Added to'}
-          </Text>
-          <AccountPicker selectedId={accountId} onSelect={setAccountId} />
+          {/* Affect account toggle */}
+          <Pressable style={am.toggleRow} onPress={() => setAffectsAccount((v) => !v)}>
+            <View style={{ flex: 1 }}>
+              <Text style={am.toggleLabel}>Affect account balance</Text>
+              <Text style={am.toggleSub}>Turn off for old debts that already happened</Text>
+            </View>
+            <View style={[am.toggleTrack, affectsAccount && am.toggleTrackOn]}>
+              <View style={[am.toggleThumb, affectsAccount && am.toggleThumbOn]} />
+            </View>
+          </Pressable>
+
+          {/* Account picker — only shown when affecting balance */}
+          {affectsAccount && (
+            <>
+              <Text style={am.accountLabel}>
+                {direction === 'owed_to_me' ? 'Deducted from' : 'Added to'}
+              </Text>
+              <AccountPicker selectedId={accountId} onSelect={setAccountId} />
+            </>
+          )}
 
           <View style={am.btnRow}>
             <Pressable style={({ pressed }) => [am.cancelBtn, pressed && { opacity: 0.6 }]} onPress={handleClose}>
@@ -383,7 +359,7 @@ function PayModal({
     <Modal visible={!!debt} transparent animationType="none" onRequestClose={handleClose}>
       <View style={am.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView behavior="padding">
           <Animated.View style={[am.sheet, { transform: [{ translateY }] }]}>
           <View style={am.handleArea} {...panHandlers}>
             <View style={am.handle} />
@@ -550,24 +526,26 @@ export default function DebtsScreen() {
   const list    = tab === 'active' ? active : settled;
 
   const handleAdd = useCallback((
-    direction: DebtDirection, person: string, amount: number, reason: string, accountId: string,
+    direction: DebtDirection, person: string, amount: number, reason: string, accountId: string, affectsAccount: boolean,
   ) => {
     addDebt({ direction, person, amount, reason, date: Date.now(), accountId });
-    saveTransaction({
-      rawText: `Utang ${direction === 'owed_to_me' ? 'sa si' : 'ko kay'} ${person}${reason ? ` (${reason})` : ''}`,
-      merchant: person,
-      category: 'Transfer',
-      amount,
-      quantity: 1,
-      type: direction === 'i_owe' ? 'income' : 'expense',
-      accountId,
-      date: Date.now(),
-      status: 'parsed',
-      parseTier: 1,
-      notes: reason,
-      color: getCategoryColor('Transfer'),
-      affectedBudget: false,
-    });
+    if (affectsAccount) {
+      saveTransaction({
+        rawText: `Utang ${direction === 'owed_to_me' ? 'sa si' : 'ko kay'} ${person}${reason ? ` (${reason})` : ''}`,
+        merchant: person,
+        category: 'Transfer',
+        amount,
+        quantity: 1,
+        type: direction === 'i_owe' ? 'income' : 'expense',
+        accountId,
+        date: Date.now(),
+        status: 'parsed',
+        parseTier: 1,
+        notes: reason,
+        color: getCategoryColor('Transfer'),
+        affectedBudget: false,
+      });
+    }
   }, [addDebt]);
 
   return (
@@ -738,13 +716,6 @@ const am = StyleSheet.create({
   dirText:      { fontSize: 13, fontWeight: '600', color: S.textSub },
   dirTextActive: { color: '#FFFFFF' },
 
-  inputWrap: {
-    backgroundColor: S.bgPage, borderRadius: S.radiusMd, borderWidth: 1,
-    borderColor: S.border, paddingHorizontal: 14, paddingVertical: 4, gap: 4,
-  },
-  smartInput:  { fontSize: 15, color: S.text, paddingVertical: 10 },
-  parsedBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingBottom: 8 },
-  parsedText:  { fontSize: 12, color: S.green, fontWeight: '500', flex: 1 },
 
   manualRow: { flexDirection: 'row', gap: 8 },
   field: {
@@ -760,6 +731,23 @@ const am = StyleSheet.create({
   peso:        { fontSize: 16, fontWeight: '700', color: S.textSub, marginRight: 2 },
   amountInput: { flex: 1, fontSize: 18, fontWeight: '700', color: S.text, paddingVertical: 13 },
 
+  toggleRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: S.bgPage, borderRadius: S.radiusMd, borderWidth: 1,
+    borderColor: S.border, paddingHorizontal: 14, paddingVertical: 12,
+  },
+  toggleLabel: { fontSize: 14, fontWeight: '600', color: S.text },
+  toggleSub:   { fontSize: 12, color: S.textMuted, marginTop: 1 },
+  toggleTrack: {
+    width: 44, height: 26, borderRadius: 13, backgroundColor: S.border,
+    justifyContent: 'center', paddingHorizontal: 3,
+  },
+  toggleTrackOn: { backgroundColor: S.green },
+  toggleThumb: {
+    width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.2, shadowRadius: 2, elevation: 2,
+  },
+  toggleThumbOn: { alignSelf: 'flex-end' },
   btnRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
   cancelBtn: {
     flex: 1, paddingVertical: 16, borderRadius: S.radiusPill, alignItems: 'center',
