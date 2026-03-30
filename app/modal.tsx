@@ -497,11 +497,13 @@ export default function ModalScreen() {
   // Track keyboard so we can collapse bottom padding when it's open
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   useEffect(() => {
-    const show = Keyboard.addListener("keyboardWillShow", () =>
-      setKeyboardVisible(true),
+    const show = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setKeyboardVisible(true),
     );
-    const hide = Keyboard.addListener("keyboardWillHide", () =>
-      setKeyboardVisible(false),
+    const hide = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardVisible(false),
     );
     return () => {
       show.remove();
@@ -743,9 +745,12 @@ export default function ModalScreen() {
             onResult={handleReceiptResult}
           />
         ) : (
-          <View style={styles.modalRoot}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
-            <KeyboardAvoidingView behavior="padding" style={styles.kvWrap}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            style={{ flex: 1 }}
+          >
+            <View style={styles.modalRoot}>
+              <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
               <RNAnimated.View
                 style={[
                   styles.sheet,
@@ -1018,8 +1023,8 @@ export default function ModalScreen() {
                   </Pressable>
                 )}
               </RNAnimated.View>
-            </KeyboardAvoidingView>
-          </View>
+            </View>
+          </KeyboardAvoidingView>
         )}
       </Modal>
     </View>
@@ -1031,7 +1036,6 @@ export default function ModalScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   modalRoot: { flex: 1, justifyContent: "flex-end" },
-  kvWrap: { width: "100%" },
   handleWrap: {
     alignItems: "center",
     paddingVertical: 6,

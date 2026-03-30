@@ -61,10 +61,16 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
 
   return (
     <KeyboardAvoidingView
-      behavior="padding"
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{ flex: 1 }}
     >
-      <View style={s.stepWrap}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={s.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
         {/* Logo lockup */}
         <Text style={s.logoName}>monke.</Text>
 
@@ -92,17 +98,15 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
             <Text style={s.nameHint}>Nice to meet you, {name.trim()} 👋</Text>
           )}
         </View>
+      </ScrollView>
 
-        <View style={{ flex: 1 }} />
-
-        <Pressable
-          style={[s.cta, !canContinue && s.ctaOff]}
-          onPress={() => canContinue && onNext(name.trim())}
-          disabled={!canContinue}
-        >
-          <Text style={[s.ctaLabel, !canContinue && s.ctaLabelOff]}>Continue</Text>
-        </Pressable>
-      </View>
+      <Pressable
+        style={[s.cta, !canContinue && s.ctaOff]}
+        onPress={() => canContinue && onNext(name.trim())}
+        disabled={!canContinue}
+      >
+        <Text style={[s.ctaLabel, !canContinue && s.ctaLabelOff]}>Continue</Text>
+      </Pressable>
     </KeyboardAvoidingView>
   );
 }
@@ -165,7 +169,7 @@ function BudgetStep({
   };
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
       <ScrollView
         ref={scrollRef}
         style={{ flex: 1 }}
@@ -273,74 +277,79 @@ function SubsCountStep({ onNext }: { onNext: (count: boolean) => void }) {
   const current = SUBS_OPTIONS.find(o => o.value === selected)!;
 
   return (
-    <View style={s.stepWrap}>
-      <View style={s.headingBlock}>
-        <Text style={s.heading}>Subs &{'\n'}budget?</Text>
-        <Text style={s.sub}>Should subscriptions count toward your budget?</Text>
-      </View>
-
-      {/* Segmented selector */}
-      <View style={s.seg}>
-        {SUBS_OPTIONS.map(opt => (
-          <Pressable
-            key={String(opt.value)}
-            style={[s.segBtn, selected === opt.value && s.segBtnActive]}
-            onPress={() => setSelected(opt.value)}
-          >
-            <Text style={[s.segBtnText, selected === opt.value && s.segBtnTextActive]}>
-              {opt.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-
-      {/* Info card */}
-      <View style={s.subsCard}>
-        <View style={s.subsCardTop}>
-          <View style={s.subsCardIconWrap}>
-            <Ionicons name={current.icon} size={22} color={S.orange} />
-          </View>
-          <Text style={s.subsCardTitle}>{current.title}</Text>
-        </View>
-        <Text style={s.subsCardDesc}>{current.desc}</Text>
-
-        {/* Mini budget bar mockup */}
-        <View style={s.subsMockWrap}>
-          <Text style={s.subsMockLabel}>BUDGET PREVIEW</Text>
-          <View style={s.subsMockBar}>
-            <View style={[s.subsMockFill, { flex: current.barSpend }]} />
-            {current.barSubs > 0 && (
-              <View style={[s.subsMockSubsFill, { flex: current.barSubs }]} />
-            )}
-            <View style={{ flex: 1 - current.barSpend - current.barSubs }} />
-          </View>
-          <View style={s.subsMockLegend}>
-            <View style={s.subsMockLegendItem}>
-              <View style={[s.subsMockDot, { backgroundColor: S.orange }]} />
-              <Text style={s.subsMockLegendText}>Spending</Text>
-            </View>
-            {current.barSubs > 0 && (
-              <View style={s.subsMockLegendItem}>
-                <View style={[s.subsMockDot, { backgroundColor: S.orange + '60' }]} />
-                <Text style={s.subsMockLegendText}>Subscriptions</Text>
-              </View>
-            )}
-            <Text style={s.subsMockAmount}>{current.barLabel}</Text>
-          </View>
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={s.scrollContent}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        <View style={s.headingBlock}>
+          <Text style={s.heading}>Subs &{'\n'}budget?</Text>
+          <Text style={s.sub}>Should subscriptions count toward your budget?</Text>
         </View>
 
-        {/* Bullets */}
-        <View style={s.subsBullets}>
-          {current.bullets.map(b => (
-            <View key={b} style={s.subsBulletRow}>
-              <View style={s.subsBulletDot} />
-              <Text style={s.subsBulletText}>{b}</Text>
-            </View>
+        {/* Segmented selector */}
+        <View style={s.seg}>
+          {SUBS_OPTIONS.map(opt => (
+            <Pressable
+              key={String(opt.value)}
+              style={[s.segBtn, selected === opt.value && s.segBtnActive]}
+              onPress={() => setSelected(opt.value)}
+            >
+              <Text style={[s.segBtnText, selected === opt.value && s.segBtnTextActive]}>
+                {opt.label}
+              </Text>
+            </Pressable>
           ))}
         </View>
-      </View>
 
-      <View style={{ flex: 1 }} />
+        {/* Info card */}
+        <View style={s.subsCard}>
+          <View style={s.subsCardTop}>
+            <View style={s.subsCardIconWrap}>
+              <Ionicons name={current.icon} size={22} color={S.orange} />
+            </View>
+            <Text style={s.subsCardTitle}>{current.title}</Text>
+          </View>
+          <Text style={s.subsCardDesc}>{current.desc}</Text>
+
+          {/* Mini budget bar mockup */}
+          <View style={s.subsMockWrap}>
+            <Text style={s.subsMockLabel}>BUDGET PREVIEW</Text>
+            <View style={s.subsMockBar}>
+              <View style={[s.subsMockFill, { flex: current.barSpend }]} />
+              {current.barSubs > 0 && (
+                <View style={[s.subsMockSubsFill, { flex: current.barSubs }]} />
+              )}
+              <View style={{ flex: 1 - current.barSpend - current.barSubs }} />
+            </View>
+            <View style={s.subsMockLegend}>
+              <View style={s.subsMockLegendItem}>
+                <View style={[s.subsMockDot, { backgroundColor: S.orange }]} />
+                <Text style={s.subsMockLegendText}>Spending</Text>
+              </View>
+              {current.barSubs > 0 && (
+                <View style={s.subsMockLegendItem}>
+                  <View style={[s.subsMockDot, { backgroundColor: S.orange + '60' }]} />
+                  <Text style={s.subsMockLegendText}>Subscriptions</Text>
+                </View>
+              )}
+              <Text style={s.subsMockAmount}>{current.barLabel}</Text>
+            </View>
+          </View>
+
+          {/* Bullets */}
+          <View style={s.subsBullets}>
+            {current.bullets.map(b => (
+              <View key={b} style={s.subsBulletRow}>
+                <View style={s.subsBulletDot} />
+                <Text style={s.subsBulletText}>{b}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
 
       <Pressable style={s.cta} onPress={() => onNext(selected)}>
         <Text style={s.ctaLabel}>Continue</Text>
@@ -605,32 +614,37 @@ function LoggingModeStep({ onNext }: { onNext: (mode: 'smart' | 'legacy') => voi
   const [mode, setMode] = useState<'smart' | 'legacy'>('smart');
 
   return (
-    <View style={[s.stepWrap, { gap: 16 }]}>
-      <View style={s.headingBlock}>
-        <Text style={s.heading}>How do you{'\n'}want to log?</Text>
-        <Text style={s.sub}>You can change this anytime in settings.</Text>
-      </View>
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[s.scrollContent, { gap: 16 }]}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        <View style={s.headingBlock}>
+          <Text style={s.heading}>How do you{'\n'}want to log?</Text>
+          <Text style={s.sub}>You can change this anytime in settings.</Text>
+        </View>
 
-      {/* Segmented selector */}
-      <View style={s.seg}>
-        <Pressable
-          style={[s.segBtn, mode === 'smart' && s.segBtnActive]}
-          onPress={() => setMode('smart')}
-        >
-          <Text style={[s.segBtnText, mode === 'smart' && s.segBtnTextActive]}>Smart</Text>
-        </Pressable>
-        <Pressable
-          style={[s.segBtn, mode === 'legacy' && s.segBtnActive]}
-          onPress={() => setMode('legacy')}
-        >
-          <Text style={[s.segBtnText, mode === 'legacy' && s.segBtnTextActive]}>Manual</Text>
-        </Pressable>
-      </View>
+        {/* Segmented selector */}
+        <View style={s.seg}>
+          <Pressable
+            style={[s.segBtn, mode === 'smart' && s.segBtnActive]}
+            onPress={() => setMode('smart')}
+          >
+            <Text style={[s.segBtnText, mode === 'smart' && s.segBtnTextActive]}>Smart</Text>
+          </Pressable>
+          <Pressable
+            style={[s.segBtn, mode === 'legacy' && s.segBtnActive]}
+            onPress={() => setMode('legacy')}
+          >
+            <Text style={[s.segBtnText, mode === 'legacy' && s.segBtnTextActive]}>Manual</Text>
+          </Pressable>
+        </View>
 
-      {/* Preview swaps based on selection */}
-      {mode === 'smart' ? <SmartModalPreview /> : <ManualModalPreview />}
-
-      <View style={{ flex: 1 }} />
+        {/* Preview swaps based on selection */}
+        {mode === 'smart' ? <SmartModalPreview /> : <ManualModalPreview />}
+      </ScrollView>
 
       <Pressable style={s.cta} onPress={() => onNext(mode)}>
         <Text style={s.ctaLabel}>Continue</Text>
@@ -702,7 +716,7 @@ function AccountsStep({ symbol, onNext }: { symbol: string; onNext: (result: Acc
   };
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={s.scrollContent}
@@ -824,13 +838,14 @@ function AccountsStep({ symbol, onNext }: { symbol: string; onNext: (result: Acc
           </Pressable>
         )}
 
-        <Pressable
-          style={[s.cta, { marginTop: 8 }]}
-          onPress={() => onNext({ presets, custom })}
-        >
-          <Text style={s.ctaLabel}>Continue</Text>
-        </Pressable>
       </ScrollView>
+
+      <Pressable
+        style={s.cta}
+        onPress={() => onNext({ presets, custom })}
+      >
+        <Text style={s.ctaLabel}>Continue</Text>
+      </Pressable>
     </KeyboardAvoidingView>
   );
 }
@@ -846,25 +861,30 @@ const NOTIFS = [
 
 function NotifStep({ onNext }: { onNext: (enabled: boolean) => void }) {
   return (
-    <View style={s.stepWrap}>
-      <View style={s.headingBlock}>
-        <Text style={s.heading}>Know before{'\n'}you overspend.</Text>
-        <Text style={s.sub}>Smart nudges — not spam. Here's what you'll get:</Text>
-      </View>
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={s.scrollContent}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        <View style={s.headingBlock}>
+          <Text style={s.heading}>Know before{'\n'}you overspend.</Text>
+          <Text style={s.sub}>Smart nudges — not spam. Here's what you'll get:</Text>
+        </View>
 
-      <View style={s.notifList}>
-        {NOTIFS.map(n => (
-          <View key={n.title} style={s.notifRow}>
-            <View style={s.notifBar} />
-            <View style={s.notifBody}>
-              <Text style={s.notifTitle}>{n.title}</Text>
-              <Text style={s.notifDesc}>{n.desc}</Text>
+        <View style={s.notifList}>
+          {NOTIFS.map(n => (
+            <View key={n.title} style={s.notifRow}>
+              <View style={s.notifBar} />
+              <View style={s.notifBody}>
+                <Text style={s.notifTitle}>{n.title}</Text>
+                <Text style={s.notifDesc}>{n.desc}</Text>
+              </View>
             </View>
-          </View>
-        ))}
-      </View>
-
-      <View style={{ flex: 1 }} />
+          ))}
+        </View>
+      </ScrollView>
 
       <View style={s.btnStack}>
         <Pressable style={s.cta} onPress={() => onNext(true)}>
