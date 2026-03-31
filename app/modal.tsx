@@ -489,6 +489,10 @@ export default function ModalScreen() {
   const [logged, setLogged] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
 
+  const [categoryOverride, setCategoryOverride] = useState<string | null>(null);
+  const [showCategoryPicker, setShowCategoryPicker] = useState(false);
+  const allCategories = useAllCategories();
+
   // Legacy mode state
   const [legacyAmount, setLegacyAmount] = useState("");
   const [legacyDesc, setLegacyDesc] = useState("");
@@ -586,6 +590,8 @@ export default function ModalScreen() {
 
   const handleTextChange = (val: string) => {
     setText(val);
+    setCategoryOverride(null);
+    setShowCategoryPicker(false);
     const lower = val.toLowerCase();
 
     // Income / expense detection
@@ -655,7 +661,7 @@ export default function ModalScreen() {
         saveTransaction({
           rawText: text,
           merchant: entry.merchant,
-          category: isIncome ? "Income" : entry.category,
+          category: isIncome ? "Income" : (categoryOverride ?? entry.category),
           amount: entry.amount,
           quantity: entry.quantity,
           type: txType,
@@ -664,7 +670,7 @@ export default function ModalScreen() {
           status: "parsed",
           parseTier: entry.parseTier,
           notes: "",
-          color: isIncome ? S.green : entry.color,
+          color: isIncome ? S.green : (categoryOverride ? getCategoryColor(categoryOverride) : entry.color),
         });
       }
     }
@@ -909,21 +915,29 @@ export default function ModalScreen() {
                             </Text>
                             <View style={styles.previewRight}>
                               {multiCount === 1 && txType === "expense" && (
-                                <View
-                                  style={[
+                                <Pressable
+                                  onPress={() => setShowCategoryPicker((v) => !v)}
+                                  style={({ pressed }) => [
                                     styles.catBadge,
-                                    { backgroundColor: first.color + "22" },
+                                    { backgroundColor: (categoryOverride ? getCategoryColor(categoryOverride) : first.color) + "22" },
+                                    pressed && { opacity: 0.7 },
                                   ]}
                                 >
                                   <Text
                                     style={[
                                       styles.catBadgeText,
-                                      { color: first.color },
+                                      { color: categoryOverride ? getCategoryColor(categoryOverride) : first.color },
                                     ]}
                                   >
-                                    {first.category}
+                                    {categoryOverride ?? first.category}
                                   </Text>
-                                </View>
+                                  <Ionicons
+                                    name="chevron-down"
+                                    size={9}
+                                    color={categoryOverride ? getCategoryColor(categoryOverride) : first.color}
+                                    style={{ marginLeft: 2, opacity: 0.7 }}
+                                  />
+                                </Pressable>
                               )}
                               <Text
                                 style={[
@@ -936,7 +950,39 @@ export default function ModalScreen() {
                             </View>
                           </View>
                         </Animated.View>
-                      ) : isParsing ? (
+                      ) : null}
+                      {showCategoryPicker && first && multiCount === 1 && txType === "expense" && (
+                        <Animated.View entering={FadeIn.duration(150)}>
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            contentContainerStyle={styles.catPickerRow}
+                          >
+                            {allCategories.filter((c) => c.name !== "Income").map((cat) => {
+                              const active = (categoryOverride ?? first.category) === cat.name;
+                              return (
+                                <Pressable
+                                  key={cat.name}
+                                  onPress={() => {
+                                    setCategoryOverride(cat.name);
+                                    setShowCategoryPicker(false);
+                                  }}
+                                  style={[
+                                    styles.catPickerChip,
+                                    active && { backgroundColor: cat.color + "22", borderColor: cat.color },
+                                  ]}
+                                >
+                                  <Text style={[styles.catPickerChipText, active && { color: cat.color }]}>
+                                    {cat.name}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </ScrollView>
+                        </Animated.View>
+                      )}
+                      {!first && isParsing && (
                         <Animated.View
                           entering={FadeIn.duration(150)}
                           style={styles.parsingRow}
@@ -944,7 +990,7 @@ export default function ModalScreen() {
                           <View style={styles.parsingDot} />
                           <Text style={styles.parsingText}>Parsing...</Text>
                         </Animated.View>
-                      ) : null}
+                      )}
                     </>
                   ))}
 
@@ -1231,8 +1277,18 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   previewRight: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
-  catBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, maxWidth: 110 },
+  catBadge: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, maxWidth: 130 },
   catBadgeText: { fontSize: 12, fontWeight: "600", letterSpacing: 0.1 },
+  catPickerRow: { flexDirection: "row", gap: 6, paddingVertical: 2 },
+  catPickerChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: S.bgPage,
+    borderWidth: 1,
+    borderColor: S.border,
+  },
+  catPickerChipText: { fontSize: 12, fontWeight: "600", color: S.textMuted },
   previewAmount: {
     fontSize: 18,
     fontWeight: "800",

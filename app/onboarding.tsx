@@ -92,6 +92,7 @@ function NameStep({ onNext }: { onNext: (name: string) => void }) {
             autoCapitalize="words"
             returnKeyType="done"
             onSubmitEditing={() => canContinue && onNext(name.trim())}
+            maxLength={20}
           />
           <View style={[s.nameLine, canContinue && s.nameLineActive]} />
           {canContinue && (
