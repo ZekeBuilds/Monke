@@ -758,7 +758,6 @@ export default function SettingsScreen() {
   const [budgetModalOpen,       setBudgetModalOpen]       = useState(false);
   const [currencyPickerOpen,    setCurrencyPickerOpen]    = useState(false);
   const [categoryManagerOpen,   setCategoryManagerOpen]   = useState(false);
-  const [legalSheet,            setLegalSheet]            = useState<'privacy' | 'terms' | null>(null);
 
   const initials = name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2) || '?';
 
@@ -925,9 +924,9 @@ export default function SettingsScreen() {
         <SectionLabel label="App" />
         <View style={styles.group}>
           <RowItem icon="star-outline"              label="Rate Monke"        chevron onPress={() => Linking.openURL('https://apps.apple.com')} />
-          <RowItem icon="mail-outline"              label="Contact support"   chevron onPress={() => Linking.openURL('mailto:hello@fourpixels.dev')} />
-          <RowItem icon="document-text-outline"     label="Privacy policy"    chevron onPress={() => setLegalSheet('privacy')} />
-          <RowItem icon="shield-checkmark-outline"  label="Terms of service"  chevron onPress={() => setLegalSheet('terms')} />
+          <RowItem icon="mail-outline"              label="Contact support"   chevron onPress={() => Linking.openURL('mailto:fourpixelsdev@gmail.com')} />
+          <RowItem icon="document-text-outline"     label="Privacy policy"    chevron onPress={() => router.push('/privacy')} />
+          <RowItem icon="shield-checkmark-outline"  label="Terms of service"  chevron onPress={() => router.push('/terms')} />
           <RowItem icon="information-circle-outline" label="Version"          value="1.0.0" last />
         </View>
 
@@ -968,10 +967,6 @@ export default function SettingsScreen() {
       <BudgetModal
         visible={budgetModalOpen}
         onClose={() => setBudgetModalOpen(false)}
-      />
-      <LegalSheet
-        type={legalSheet}
-        onClose={() => setLegalSheet(null)}
       />
       <CategoryManagerSheet
         visible={categoryManagerOpen}
