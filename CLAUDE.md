@@ -14,37 +14,34 @@ paycheck-based budgeting.
 
 **Platform priority: Android (Play Store) first.** Launching on Google Play first — $25 one-time fee, faster review, less strict. iOS App Store comes after (needs $99/year Apple Developer account). iOS-specific features (widget, SF Symbols) are deferred to v1.1+.
 
-**Architecture: Local-first with anonymous Convex backup.** No sign-in required. Data lives on-device in MMKV and syncs to Convex using a device-generated anonymous ID (UUID stored in MMKV). This gives cloud backup without requiring auth. When Clerk is added in v1.3, the anonymous ID migrates to the real account.
+**Architecture: Local-first, Convex for AI only.** No sign-in required. Data lives entirely on-device in MMKV. Convex is used only as a serverless backend for AI API calls (e.g. `parseEntry` action calls Groq server-side so the key is never in the app bundle). No data sync to Convex.
 
-**Pricing:** Free tier + Pro at ₱149/month | ₱999/year | ₱2,499 lifetime (launch only)
+**Pricing: Paid upfront.** App is a premium paid download on Play Store / App Store — no in-app purchases, no free tier. All users who download it are pro. `use-pro.ts` hardcodes `isPro: true`.
 
 ---
 
-## Current Status (as of 2026-03-20)
+## Current Status (as of 2026-04-01)
 
-**MVP is substantially complete. Target: Google Play Store launch.**
+**Code-complete. Pending Play Store submission.**
 
-| Area                                                                                                           | Status                                             |
-| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| All screens (dashboard, accounts, subscriptions, insights, onboarding, modal, history, settings, pro, ai-chat) | Done                                               |
-| 3-tier parsing pipeline (Tier 1 local rules, Tier 2 cache, Tier 3 Groq)                                        | Done                                               |
-| All Zustand stores + AsyncStorage persistence                                                                  | Done                                               |
-| Convex schema + basic CRUD (queries + mutations)                                                               | Done                                               |
-| Notification triggers logic                                                                                    | Done                                               |
-| EAS Android dev build                                                                                          | Done                                               |
-| RevenueCat SDK wired (init, entitlement check, purchase flow)                                                  | Done — on `feat/revenuecat` branch, needs merge    |
-| KeyboardAvoidingView fixed for Android                                                                         | Done — needs commit + merge                        |
-| Anonymous Convex ID (device UUID → Convex backup, no auth)                                                     | **TODO — needed before launch**                    |
-| Convex Actions (parseEntry, weeklyRecap)                                                                       | **TODO — Groq key security blocker for prod**      |
-| `user-store.ts` default plan set to 'pro'                                                                      | **MUST change to 'free' before release**           |
-| Google Play Console account + products                                                                         | **TODO — $25 one-time, needed for real purchases** |
-| RevenueCat real product IDs linked                                                                             | **TODO — after Play Console products created**     |
-| Privacy policy page                                                                                            | **TODO — required by Play Store**                  |
-| Production EAS build + Play Store submission                                                                   | **TODO — final step**                              |
-| Clerk auth                                                                                                     | Deferred to v1.3 — not needed for launch           |
-| iOS App Store                                                                                                  | Deferred — needs $99/year Apple Developer account  |
-| iOS widget (lib/widget/update.ts + Swift)                                                                      | Deferred to v1.1                                   |
-| OpenAI / Claude / Gemini providers                                                                             | Not started — Groq sufficient for now              |
+| Area                                                                                                           | Status                                            |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| All screens (dashboard, accounts, subscriptions, insights, onboarding, modal, history, settings, ai-chat)      | Done                                              |
+| 3-tier parsing pipeline (Tier 1 local rules, Tier 2 cache, Tier 3 Groq)                                        | Done                                              |
+| All Zustand stores + MMKV persistence                                                                          | Done                                              |
+| Convex Actions (parseEntry, weeklyRecap) — Groq key server-side                                                | Done                                              |
+| Notification triggers logic                                                                                    | Done                                              |
+| Privacy policy + Terms pages                                                                                   | Done                                              |
+| `use-pro.ts` hardcodes `isPro: true` — paid upfront, no in-app purchases                                       | Done                                              |
+| Google Play Console account ($25 one-time)                                                                     | **TODO — needed for submission**                  |
+| Play Store listing (screenshots, description, feature graphic)                                                 | **TODO — needed for submission**                  |
+| Content rating questionnaire                                                                                   | **TODO — required by Play Store**                 |
+| Production EAS build + Play Store submission                                                                   | **TODO — final step**                             |
+| RevenueCat                                                                                                     | Removed — app is paid upfront, no in-app purchase |
+| Convex data sync / anonymous UUID                                                                              | Removed — Convex is API-only (AI calls)           |
+| Clerk auth                                                                                                     | Deferred to v1.3                                  |
+| iOS App Store                                                                                                  | Deferred — needs $99/year Apple Developer account |
+| iOS widget                                                                                                     | Deferred to v1.1                                  |
 
 ---
 
@@ -58,13 +55,13 @@ paycheck-based budgeting.
 | Styling           | StyleSheet (current) → NativeWind v4 later | Tailwind for RN                                                                                 |
 | State             | Zustand                                    | Installed                                                                                       |
 | Primary storage   | react-native-mmkv                          | Fast key-value — main data store for all local users                                            |
-| Sync backend      | Convex                                     | All users via anonymous UUID — no auth required. Team: fourpixels, project: monke               |
-| Auth              | Clerk                                      | Removed for v1.0 — deferred to v1.3 (cross-device sync). Will migrate anon ID to Clerk account. |
+| Backend           | Convex                                     | API-only — serverless functions for AI calls (Groq key server-side). No data sync. Team: fourpixels, project: monke |
+| Auth              | Clerk                                      | Removed for v1.0 — deferred to v1.3                                                            |
 | AI (dev)          | Groq                                       | Current dev provider — API key set in Convex env vars                                           |
 | AI (prod parsing) | GPT-4o mini                                | Fast, cheap, structured extraction                                                              |
 | AI (complex)      | Claude (Anthropic SDK)                     | Conversational assistant, personality analysis                                                  |
 | AI wrapper        | Model-agnostic service layer               | Swap providers without touching app code                                                        |
-| Subscriptions     | RevenueCat SDK                             | Wired — init, entitlement check, purchase + restore flow. Android key set.                      |
+| Subscriptions     | ~~RevenueCat~~                             | Removed — app is paid upfront on Play Store / App Store, no in-app purchases                    |
 | Animations        | react-native-reanimated v4                 | Already installed                                                                               |
 | Gestures          | react-native-gesture-handler               | Already installed                                                                               |
 | Receipt scan      | expo-camera                                | Already installed                                                                               |
@@ -78,24 +75,22 @@ paycheck-based budgeting.
 
 ## Data Architecture
 
-### Data flow (all users — no auth required)
+### Data flow
 
 ```
 User logs expense
     │
     ▼
-MMKV (on-device) ← primary source of truth
+MMKV (on-device) ← sole source of truth
     │
-    ▼ (background, automatic for all users)
-Convex sync via anonymous device UUID
-    (UUID generated on first launch, stored in MMKV forever)
+    ▼ (for AI parsing only)
+Convex Action → Groq API (key never leaves server)
+    │
+    ▼
+ParsedEntry returned to app → saved to MMKV
 ```
 
-### Auth trigger points (v1.3+, not v1.0)
-
-- No sign-in in v1.0 — all data tied to anonymous device UUID
-- v1.3: User signs in with Clerk → anonymous UUID migrates to real Clerk account
-- Migration: Convex mutation reassigns all records from anonId → clerkId
+No cloud data storage in v1.0. Convex is only invoked for AI parsing calls.
 
 ---
 
@@ -103,22 +98,21 @@ Convex sync via anonymous device UUID
 
 ```bash
 # INSTALLED
-zustand, react-native-mmkv           # State + storage (MMKV falls back to AsyncStorage in Expo Go)
-convex                               # Backend — anonymous UUID sync for all users
-react-native-purchases               # RevenueCat — wired: init, entitlement check, purchase flow
+zustand, react-native-mmkv           # State + storage
+convex                               # Serverless backend — AI calls only (parseEntry, weeklyRecap)
 fuse.js, dayjs                       # Utilities
 expo-notifications                   # Push notifications
 
-# REMOVED (temporarily)
+# REMOVED
 @clerk/clerk-expo                    # Removed for v1.0 — deferred to v1.3
 @react-native-voice/voice            # Removed — caused Android build failure (old support lib)
+react-native-purchases               # Removed — app is paid upfront, no in-app purchases
 
-# STILL TO INSTALL
+# STILL TO INSTALL (when needed)
 npm install @anthropic-ai/sdk openai # AI SDKs (when needed for prod)
-npm install react-native-widgetkit   # iOS Widget (EAS build only)
+npm install react-native-widgetkit   # iOS Widget (EAS build only, v1.1)
 
-# NOTE: Groq used via raw fetch (no SDK) — EXPO_PUBLIC_GROQ_API_KEY required in .env.local
-# SECURITY: Groq key is currently client-side — must move to Convex Action before prod
+# NOTE: Groq API key lives in Convex env vars — never in app bundle
 ```
 
 ---
@@ -173,7 +167,7 @@ Fourplay/
 │   ├── merchants/
 │   │   └── seed.ts               # 100+ pre-seeded Filipino merchants dict
 │   ├── sync/
-│   │   └── convex-sync.ts        # Background sync for Pro users (MMKV → Convex)
+│   │   └── convex-sync.ts        # Background sync for all users (MMKV → Convex)
 │   ├── subscriptions/
 │   │   └── detector.ts           # Auto-detect recurring charges from history
 │   ├── widget/
@@ -374,27 +368,26 @@ A native Swift widget extension showing the user's **Safe to Spend** number and 
 
 ---
 
-## Free vs Pro Gates
+## Features (All Users — No Free Tier)
 
-| Feature                             | Free | Pro |
-| ----------------------------------- | ---- | --- |
-| Expense logging (text)              | ✓    | ✓   |
-| 30-day transaction history          | ✓    | —   |
-| Unlimited history                   | —    | ✓   |
-| Single account                      | ✓    | —   |
-| Multiple accounts                   | —    | ✓   |
-| Basic monthly summary               | ✓    | —   |
-| AI weekly insights + shareable card | —    | ✓   |
-| Subscriptions tracker               | —    | ✓   |
-| Per-category budget tracking        | —    | ✓   |
-| Receipt photo scanning              | —    | ✓   |
-| Voice logging                       | —    | ✓   |
-| CSV export                          | —    | ✓   |
-| Spending personality report         | —    | ✓   |
-| Conversational AI assistant         | —    | ✓   |
-| Cross-device sync                   | —    | ✓   |
-| iOS home screen widget              | —    | ✓   |
-| Year-end Wrapped card               | —    | ✓   |
+No free/pro split. All features are available to all users after one-time purchase.
+
+| Feature                             | Included |
+| ----------------------------------- | -------- |
+| Expense logging (text)              | ✓        |
+| Unlimited history                   | ✓        |
+| Multiple accounts                   | ✓        |
+| AI weekly insights + shareable card | ✓        |
+| Subscriptions tracker               | ✓        |
+| Per-category budget tracking        | ✓        |
+| Receipt photo scanning              | ✓        |
+| Voice logging                       | ✓        |
+| CSV export                          | ✓        |
+| Spending personality report         | ✓        |
+| Conversational AI assistant         | ✓        |
+| Cross-device sync                   | ✓        |
+| iOS home screen widget              | ✓        |
+| Year-end Wrapped card               | ✓        |
 
 ---
 
