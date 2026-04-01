@@ -141,6 +141,8 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     width: FAB_SIZE,
     height: FAB_SIZE,
+    zIndex: 10,
+    elevation: 20,
   },
   fab: {
     width: FAB_SIZE,
