@@ -185,8 +185,17 @@ function buildPendingEntry(rawText: string, accountId?: string): ParsedEntry {
     amount = raw.endsWith('k') ? parseFloat(raw) * 1000 : parseFloat(raw);
   }
 
+  // Strip amounts from the merchant name so "frjoi 240" → merchant "Frjoi", not "frjoi 240"
+  const merchantText = rawText
+    .replace(/₱?[\d,]+(?:\.\d{1,2})?k?/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const merchant = merchantText
+    ? merchantText.charAt(0).toUpperCase() + merchantText.slice(1)
+    : rawText;
+
   return {
-    merchant:   rawText,
+    merchant,
     category:   'Other',
     amount,
     quantity:   1,

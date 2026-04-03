@@ -15,7 +15,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const LIMITS: Record<string, number> = {
   parse:    30,
-  insights:  5,
+  insights: 10,
   voice:    20,
   scan:     10,
   forecast:  3,

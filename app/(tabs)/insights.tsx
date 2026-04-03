@@ -569,6 +569,7 @@ export default function InsightsScreen() {
   // AI insights — fetched on focus, cached by data hash
   const [aiResult, setAiResult] = useState<AIInsightsResult | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiRateLimited, setAiRateLimited] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -594,8 +595,10 @@ export default function InsightsScreen() {
             setAiResult(result);
           }
         })
-        .catch(() => {
+        .catch((err: unknown) => {
           if (!cancelled) {
+            const isRateLimit = err instanceof Error && err.message.toLowerCase().includes('limit');
+            setAiRateLimited(isRateLimit);
             setAiResult(fallbackPersonality(data, period));
           }
         })
@@ -723,6 +726,12 @@ export default function InsightsScreen() {
               title="Spending Personality"
               sub={aiLoading ? "Generating..." : undefined}
             />
+            {aiRateLimited && !aiLoading && (
+              <View style={styles.rateLimitBanner}>
+                <Ionicons name="time-outline" size={13} color={S.amber} />
+                <Text style={styles.rateLimitText}>Daily AI limit reached — resets in 24h</Text>
+              </View>
+            )}
             <PersonalityCard
               title={personality.title}
               analysis={personality.analysis}
@@ -1244,6 +1253,15 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontSize: 16, fontWeight: "600", color: S.text },
   emptySub: { fontSize: 13, color: S.textMuted, textAlign: "center" },
+
+  rateLimitBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: S.amberSoft, borderRadius: S.radiusMd,
+    paddingHorizontal: 12, paddingVertical: 8,
+    borderWidth: 1, borderColor: S.orangeBorder,
+    marginBottom: 4,
+  },
+  rateLimitText: { fontSize: 12, fontWeight: '500', color: S.amber },
 
   // Chat entry card
   chatCard: {

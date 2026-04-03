@@ -32,6 +32,7 @@ import { CATEGORIES, useAllCategories } from '@/constants/categories';
 import { useCategoryStore } from '@/stores/category-store';
 import { requestNotificationPermissions } from '@/lib/notifications/permissions';
 import { scheduleAllNotifications, cancelAllNotifications } from '@/lib/notifications/triggers';
+import { getRemainingCalls } from '@/lib/ai/rate-limiter';
 import type { BudgetPeriod, Currency } from '@/types';
 
 const PERIOD_OPTIONS: BudgetPeriod[] = ['Daily', 'Weekly', 'Monthly'];
@@ -109,6 +110,47 @@ function RowToggle({
     </View>
   );
 }
+
+// ─── AI Usage Row ─────────────────────────────────────────────────────────────
+
+const AI_LIMITS = { parse: 30, insights: 10, voice: 20, scan: 10, forecast: 3 } as const;
+type AiType = keyof typeof AI_LIMITS;
+
+function AiUsageRow({ icon, label, type, remaining, last }: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  type: AiType;
+  remaining: number;
+  last?: boolean;
+}) {
+  const total    = AI_LIMITS[type];
+  const used     = total - remaining;
+  const pct      = Math.min(1, used / total);
+  const barColor = pct >= 0.9 ? S.red : pct >= 0.65 ? S.amber : S.green;
+
+  return (
+    <View style={[aiRow.wrap, !last && aiRow.border]}>
+      <Ionicons name={icon} size={14} color={S.textSub} />
+      <Text style={aiRow.label}>{label}</Text>
+      <View style={aiRow.bar}>
+        <View style={[aiRow.barFill, { width: `${pct * 100}%` as any, backgroundColor: barColor }]} />
+      </View>
+      <Text style={[aiRow.count, remaining === 0 && { color: S.red }]}>
+        {remaining}<Text style={aiRow.countTotal}>/{total}</Text>
+      </Text>
+    </View>
+  );
+}
+
+const aiRow = StyleSheet.create({
+  wrap:      { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
+  border:    { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: S.border },
+  label:     { fontSize: 13, fontWeight: '500', color: S.text, width: 120 },
+  bar:       { flex: 1, height: 3, borderRadius: 2, backgroundColor: S.border, overflow: 'hidden' },
+  barFill:   { height: 3, borderRadius: 2 },
+  count:     { fontSize: 12, fontWeight: '600', color: S.textSub, width: 36, textAlign: 'right' },
+  countTotal:{ fontWeight: '400', color: S.textMuted },
+});
 
 // ─── Legal Content ────────────────────────────────────────────────────────────
 
@@ -759,6 +801,19 @@ export default function SettingsScreen() {
   const [currencyPickerOpen,    setCurrencyPickerOpen]    = useState(false);
   const [categoryManagerOpen,   setCategoryManagerOpen]   = useState(false);
 
+  const [aiRemaining, setAiRemaining] = useState<Record<AiType, number> | null>(null);
+  React.useEffect(() => {
+    Promise.all([
+      getRemainingCalls('parse'),
+      getRemainingCalls('insights'),
+      getRemainingCalls('voice'),
+      getRemainingCalls('scan'),
+      getRemainingCalls('forecast'),
+    ]).then(([parse, insights, voice, scan, forecast]) =>
+      setAiRemaining({ parse, insights, voice, scan, forecast })
+    ).catch(() => {});
+  }, []);
+
   const initials = name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2) || '?';
 
   const transactions   = useTransactionStore((s) => s.transactions);
@@ -919,6 +974,25 @@ export default function SettingsScreen() {
             last
           />
         </View>
+
+        {/* ── AI Usage ── */}
+        <SectionLabel label="AI Usage" />
+        <View style={styles.group}>
+          {aiRemaining ? (
+            <>
+              <AiUsageRow icon="sparkles-outline"    label="Smart parsing"    type="parse"    remaining={aiRemaining.parse}    />
+              <AiUsageRow icon="bulb-outline"        label="AI insights"      type="insights" remaining={aiRemaining.insights} />
+              <AiUsageRow icon="mic-outline"         label="Voice logging"    type="voice"    remaining={aiRemaining.voice}    />
+              <AiUsageRow icon="camera-outline"      label="Receipt scanning" type="scan"     remaining={aiRemaining.scan}     />
+              <AiUsageRow icon="trending-up-outline" label="Budget forecast"  type="forecast" remaining={aiRemaining.forecast} last />
+            </>
+          ) : (
+            <View style={styles.row}>
+              <Text style={[styles.rowLabel, { color: S.textMuted, fontSize: 14 }]}>Loading...</Text>
+            </View>
+          )}
+        </View>
+        <Text style={styles.sectionNote}>Limits reset every 24 hours</Text>
 
         {/* ── App ── */}
         <SectionLabel label="App" />
@@ -1139,6 +1213,10 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 12, fontWeight: '600', color: S.textMuted,
     paddingHorizontal: 4, marginTop: 4,
+  },
+  sectionNote: {
+    fontSize: 11, color: S.textMuted, fontWeight: '400',
+    paddingHorizontal: 4, marginTop: 6,
   },
 
   // Profile hero card

@@ -1,8 +1,14 @@
 /**
  * AI-powered insights generator — powered by Groq (gemma2-9b-it).
  *
- * Cached by data hash in AsyncStorage. Only re-calls AI when spending data
- * has actually changed since the last generation.
+ * Caching strategy (two-layer):
+ *   1. TTL gate  — if a result was generated within the last 4 hours, return it
+ *                  immediately regardless of whether the data changed. Prevents
+ *                  burning a rate-limit call every time the user logs an expense.
+ *   2. Hash gate — once the TTL expires, only re-call AI if the spending data
+ *                  actually changed (different total / breakdown). If the data is
+ *                  identical to the last generation, reuse the cached result and
+ *                  reset the TTL without consuming a call.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -12,18 +18,20 @@ import { api } from '../../convex/_generated/api';
 
 const convex = new ConvexHttpClient(process.env.EXPO_PUBLIC_CONVEX_URL!);
 
+const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+
 export interface AIInsightsResult {
   personality: { title: string; analysis: string };
   tips: string[];
 }
 
 interface CachedInsights {
-  hash: string;
-  result: AIInsightsResult;
+  hash:        string;
+  result:      AIInsightsResult;
+  generatedAt: number; // unix timestamp
 }
 
 // ─── Data hash ────────────────────────────────────────────────────────────────
-// Stable string from the spend summary. If this hasn't changed, skip AI.
 
 export function buildInsightsHash(
   period: string,
@@ -38,26 +46,45 @@ export function buildInsightsHash(
 
 // ─── Cache helpers ────────────────────────────────────────────────────────────
 
-const cacheKey = (period: string) => `monke_insights_v1_${period}`;
+const cacheKey = (period: string) => `monke_insights_v2_${period}`;
 
-export async function getCachedInsights(period: string, hash: string): Promise<AIInsightsResult | null> {
+async function readCache(period: string): Promise<CachedInsights | null> {
   try {
     const raw = await AsyncStorage.getItem(cacheKey(period));
-    if (!raw) return null;
-    const cached: CachedInsights = JSON.parse(raw);
-    return cached.hash === hash ? cached.result : null;
+    return raw ? (JSON.parse(raw) as CachedInsights) : null;
   } catch {
     return null;
   }
 }
 
-async function setCachedInsights(period: string, hash: string, result: AIInsightsResult): Promise<void> {
+async function writeCache(period: string, hash: string, result: AIInsightsResult): Promise<void> {
   try {
-    await AsyncStorage.setItem(cacheKey(period), JSON.stringify({ hash, result }));
+    const entry: CachedInsights = { hash, result, generatedAt: Date.now() };
+    await AsyncStorage.setItem(cacheKey(period), JSON.stringify(entry));
   } catch { /* non-critical */ }
 }
 
-// ─── Main export ──────────────────────────────────────────────────────────────
+// Public — used by insights screen to show "last updated" if needed
+export async function getCachedInsights(period: string, hash: string): Promise<AIInsightsResult | null> {
+  const cached = await readCache(period);
+  if (!cached) return null;
+
+  const age   = Date.now() - cached.generatedAt;
+  const fresh = age < CACHE_TTL_MS;
+
+  // Fresh cache → return immediately, no hash check needed
+  if (fresh) return cached.result;
+
+  // Stale cache but data unchanged → reuse result, reset TTL
+  if (cached.hash === hash) {
+    await writeCache(period, hash, cached.result); // bump generatedAt
+    return cached.result;
+  }
+
+  return null; // stale + data changed → caller should re-generate
+}
+
+// ─── AI call ──────────────────────────────────────────────────────────────────
 
 export async function generateAIInsights(
   period: string,
@@ -71,12 +98,7 @@ export async function generateAIInsights(
   if (!allowed) throw new Error('Daily AI insights limit reached');
 
   const result = await convex.action(api.actions.weeklyRecap.weeklyRecap, {
-    period,
-    total,
-    vsLast,
-    avgDay,
-    transactions,
-    // Strip display-only fields (color) — Convex validator only accepts category/amount/pct
+    period, total, vsLast, avgDay, transactions,
     breakdown: breakdown.map(({ category, amount, pct }) => ({ category, amount, pct })),
   });
 
@@ -87,8 +109,7 @@ export async function generateAIInsights(
   return result as AIInsightsResult;
 }
 
-// ─── Cached wrapper ───────────────────────────────────────────────────────────
-// Call this from the UI. Returns cached result immediately if data unchanged.
+// ─── Public entry point ───────────────────────────────────────────────────────
 
 export async function getInsights(
   period: string,
@@ -103,6 +124,6 @@ export async function getInsights(
   if (cached) return cached;
 
   const result = await generateAIInsights(period, total, vsLast, avgDay, transactions, breakdown);
-  await setCachedInsights(period, hash, result);
+  await writeCache(period, hash, result);
   return result;
 }
