@@ -382,8 +382,8 @@ function WrappedCard({ period, data, theme = 'dark' }: { period: Period; data: I
 // ─── Share Modal ──────────────────────────────────────────────────────────────
 
 const THEME_SWATCHES: { theme: CardTheme; color: string }[] = [
-  { theme: 'dark',   color: '#111110' },
   { theme: 'orange', color: S.orange },
+  { theme: 'dark',   color: '#111110' },
 ];
 
 function ShareModal({
@@ -399,7 +399,7 @@ function ShareModal({
 }) {
   const shotRef = useRef<View>(null);
   const [saving, setSaving] = useState(false);
-  const [theme, setTheme] = useState<CardTheme>('dark');
+  const [theme, setTheme] = useState<CardTheme>('orange');
   const { translateY, panHandlers } = useSwipeDismiss(visible, onClose);
 
   const handleShare = async () => {
