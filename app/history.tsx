@@ -668,6 +668,8 @@ const styles = StyleSheet.create({
     color: S.text,
     fontWeight: '400',
     padding: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   listContent: {
     paddingHorizontal: 16,

@@ -161,6 +161,8 @@ function AccountDetailSheet({
   const symbol = useCurrencySymbol();
   const deleteAccount  = useAccountStore((s) => s.deleteAccount);
   const updateAccount  = useAccountStore((s) => s.updateAccount);
+  const adjustBalance  = useAccountStore((s) => s.adjustBalance);
+  const addTransaction = useTransactionStore((s) => s.addTransaction);
   const transactions   = useTransactionStore((s) => s.transactions);
   const [addOpen,   setAddOpen]   = useState(false);
   const [note,      setNote]      = useState('');
@@ -199,11 +201,33 @@ function AccountDetailSheet({
 
   const handleSaveEdit = () => {
     if (!account) return;
+    const newBalance = parseFloat(editBal.replace(/[^0-9.\-]/g, '')) || 0;
+    const delta = newBalance - account.balance;
+
     updateAccount(account.id, {
-      name:    editName.trim() || account.name,
-      color:   editColor,
-      balance: parseFloat(editBal.replace(/[^0-9.\-]/g, '')) || 0,
+      name:  editName.trim() || account.name,
+      color: editColor,
     });
+
+    if (Math.abs(delta) > 0.001) {
+      addTransaction({
+        rawText:        'Balance adjustment',
+        merchant:       'Balance adjustment',
+        category:       'Other',
+        amount:         Math.abs(delta),
+        quantity:       1,
+        type:           delta > 0 ? 'income' : 'expense',
+        accountId:      account.id,
+        date:           Date.now(),
+        status:         'parsed',
+        parseTier:      1,
+        notes:          '',
+        color:          editColor || account.color,
+        affectedBudget: false,
+      });
+      adjustBalance(account.id, delta);
+    }
+
     setIsEditing(false);
   };
 
@@ -460,8 +484,9 @@ export default function AccountsScreen() {
   const insets   = useSafeAreaInsets();
   const fmt = useFmt();
   const accounts = useAccountStore((s) => s.accounts);
-  const [showAdd,       setShowAdd]       = useState(false);
-  const [detailAccount, setDetailAccount] = useState<Account | null>(null);
+  const [showAdd,        setShowAdd]        = useState(false);
+  const [detailId,       setDetailId]       = useState<string | null>(null);
+  const detailAccount = detailId ? (accounts.find((a) => a.id === detailId) ?? null) : null;
 
   const total = accounts.reduce((sum, a) => sum + a.balance, 0);
 
@@ -498,7 +523,7 @@ export default function AccountsScreen() {
               <Pressable
                 key={account.id}
                 style={({ pressed }) => [styles.card, { opacity: pressed ? 0.88 : 1 }]}
-                onPress={() => setDetailAccount(account)}
+                onPress={() => setDetailId(account.id)}
               >
                 <View style={[styles.cardBg, neg && styles.cardBgNeg]}>
                   <View style={styles.cardTop}>
@@ -539,7 +564,7 @@ export default function AccountsScreen() {
       />
       <AccountDetailSheet
         account={detailAccount}
-        onClose={() => setDetailAccount(null)}
+        onClose={() => setDetailId(null)}
       />
     </View>
   );
