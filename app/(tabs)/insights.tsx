@@ -374,7 +374,7 @@ function WrappedCard({ period, data, theme = 'dark' }: { period: Period; data: I
         </View>
       </View>
 
-      <Text style={[wc.footer, { color: c.footer }]}>monke.app</Text>
+      <Text style={[wc.footer, { color: c.footer }]}>Monke - Budget Tracker</Text>
     </View>
   );
 }
