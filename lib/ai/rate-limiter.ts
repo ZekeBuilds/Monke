@@ -69,3 +69,22 @@ export async function getRemainingCalls(type: 'parse' | 'insights' | 'voice' | '
   const recent = (store[type] ?? []).filter((t) => t > cutoff);
   return Math.max(0, (LIMITS[type] ?? 10) - recent.length);
 }
+
+/**
+ * Returns the Unix timestamp when the rate limit window next resets,
+ * based on the oldest recorded call across all types. Returns null if
+ * no calls have been made yet.
+ */
+export async function getResetTime(): Promise<number | null> {
+  const store = await getStore();
+  const cutoff = Date.now() - DAY_MS;
+  let oldest: number | null = null;
+  for (const calls of Object.values(store)) {
+    const recent = (calls as number[]).filter((t) => t > cutoff);
+    if (recent.length > 0) {
+      const min = Math.min(...recent);
+      if (oldest === null || min < oldest) oldest = min;
+    }
+  }
+  return oldest !== null ? oldest + DAY_MS : null;
+}

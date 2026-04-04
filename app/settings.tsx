@@ -32,7 +32,7 @@ import { CATEGORIES, useAllCategories } from '@/constants/categories';
 import { useCategoryStore } from '@/stores/category-store';
 import { requestNotificationPermissions } from '@/lib/notifications/permissions';
 import { scheduleAllNotifications, cancelAllNotifications } from '@/lib/notifications/triggers';
-import { getRemainingCalls } from '@/lib/ai/rate-limiter';
+import { getRemainingCalls, getResetTime } from '@/lib/ai/rate-limiter';
 import type { BudgetPeriod, Currency } from '@/types';
 
 const PERIOD_OPTIONS: BudgetPeriod[] = ['Daily', 'Weekly', 'Monthly'];
@@ -136,7 +136,7 @@ function AiUsageRow({ icon, label, type, remaining, last }: {
         <View style={[aiRow.barFill, { width: `${pct * 100}%` as any, backgroundColor: barColor }]} />
       </View>
       <Text style={[aiRow.count, remaining === 0 && { color: S.red }]}>
-        {remaining}<Text style={aiRow.countTotal}>/{total}</Text>
+        {used}<Text style={aiRow.countTotal}>/{total}</Text>
       </Text>
     </View>
   );
@@ -802,6 +802,8 @@ export default function SettingsScreen() {
   const [categoryManagerOpen,   setCategoryManagerOpen]   = useState(false);
 
   const [aiRemaining, setAiRemaining] = useState<Record<AiType, number> | null>(null);
+  const [aiResetTime, setAiResetTime] = useState<number | null>(null);
+  const [aiOpen,      setAiOpen]      = useState(false);
   React.useEffect(() => {
     Promise.all([
       getRemainingCalls('parse'),
@@ -809,9 +811,11 @@ export default function SettingsScreen() {
       getRemainingCalls('voice'),
       getRemainingCalls('scan'),
       getRemainingCalls('forecast'),
-    ]).then(([parse, insights, voice, scan, forecast]) =>
-      setAiRemaining({ parse, insights, voice, scan, forecast })
-    ).catch(() => {});
+      getResetTime(),
+    ]).then(([parse, insights, voice, scan, forecast, resetAt]) => {
+      setAiRemaining({ parse, insights, voice, scan, forecast });
+      setAiResetTime(resetAt as number | null);
+    }).catch(() => {});
   }, []);
 
   const initials = name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2) || '?';
@@ -976,23 +980,46 @@ export default function SettingsScreen() {
         </View>
 
         {/* ── AI Usage ── */}
-        <SectionLabel label="AI Usage" />
         <View style={styles.group}>
-          {aiRemaining ? (
-            <>
-              <AiUsageRow icon="sparkles-outline"    label="Smart parsing"    type="parse"    remaining={aiRemaining.parse}    />
-              <AiUsageRow icon="bulb-outline"        label="AI insights"      type="insights" remaining={aiRemaining.insights} />
-              <AiUsageRow icon="mic-outline"         label="Voice logging"    type="voice"    remaining={aiRemaining.voice}    />
-              <AiUsageRow icon="camera-outline"      label="Receipt scanning" type="scan"     remaining={aiRemaining.scan}     />
-              <AiUsageRow icon="trending-up-outline" label="Budget forecast"  type="forecast" remaining={aiRemaining.forecast} last />
-            </>
-          ) : (
-            <View style={styles.row}>
-              <Text style={[styles.rowLabel, { color: S.textMuted, fontSize: 14 }]}>Loading...</Text>
-            </View>
+          <Pressable
+            style={[styles.row, { paddingVertical: 13 }]}
+            onPress={() => setAiOpen((v) => !v)}
+          >
+            <Ionicons name="sparkles-outline" size={18} color={S.textSub} style={{ marginRight: 10 }} />
+            <Text style={[styles.rowLabel, { flex: 1 }]}>AI Usage</Text>
+            {aiResetTime ? (
+              <Text style={[styles.rowValue, { fontSize: 11, marginRight: 6 }]}>
+                {(() => {
+                  const now = new Date();
+                  const reset = new Date(aiResetTime);
+                  const isToday = reset.toDateString() === now.toDateString();
+                  const time = reset.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+                  return isToday ? `Resets at ${time}` : `Resets tomorrow ${time}`;
+                })()}
+              </Text>
+            ) : null}
+            <Ionicons
+              name={aiOpen ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color={S.textMuted}
+            />
+          </Pressable>
+          {aiOpen && (
+            aiRemaining ? (
+              <>
+                <AiUsageRow icon="sparkles-outline"    label="Smart parsing"    type="parse"    remaining={aiRemaining.parse}    />
+                <AiUsageRow icon="bulb-outline"        label="AI insights"      type="insights" remaining={aiRemaining.insights} />
+                <AiUsageRow icon="mic-outline"         label="Voice logging"    type="voice"    remaining={aiRemaining.voice}    />
+                <AiUsageRow icon="camera-outline"      label="Receipt scanning" type="scan"     remaining={aiRemaining.scan}     />
+                <AiUsageRow icon="trending-up-outline" label="Budget forecast"  type="forecast" remaining={aiRemaining.forecast} last />
+              </>
+            ) : (
+              <View style={[styles.row, { paddingTop: 0 }]}>
+                <Text style={[styles.rowLabel, { color: S.textMuted, fontSize: 14 }]}>Loading...</Text>
+              </View>
+            )
           )}
         </View>
-        <Text style={styles.sectionNote}>Limits reset every 24 hours</Text>
 
         {/* ── App ── */}
         <SectionLabel label="App" />
