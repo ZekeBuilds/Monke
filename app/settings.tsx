@@ -1024,7 +1024,6 @@ export default function SettingsScreen() {
         {/* ── App ── */}
         <SectionLabel label="App" />
         <View style={styles.group}>
-          <RowItem icon="star-outline"              label="Rate Monke"        chevron onPress={() => Linking.openURL('https://apps.apple.com')} />
           <RowItem icon="mail-outline"              label="Contact support"   chevron onPress={() => Linking.openURL('mailto:fourpixelsdev@gmail.com')} />
           <RowItem icon="document-text-outline"     label="Privacy policy"    chevron onPress={() => router.push('/privacy')} />
           <RowItem icon="shield-checkmark-outline"  label="Terms of service"  chevron onPress={() => router.push('/terms')} />

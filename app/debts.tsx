@@ -170,7 +170,7 @@ function AddDebtModal({
             <View style={am.handle} />
           </View>
 
-          <Text style={am.title}>Add Utang</Text>
+          <Text style={am.title}>Add Debt</Text>
 
           {/* Direction */}
           <View style={am.dirRow}>
@@ -554,7 +554,7 @@ export default function DebtsScreen() {
         <Pressable onPress={() => router.back()} hitSlop={12} style={sc.backBtn}>
           <Ionicons name="chevron-back" size={22} color={S.text} />
         </Pressable>
-        <Text style={sc.navTitle}>Utang Tracker</Text>
+        <Text style={sc.navTitle}>Debt Tracker</Text>
         <Pressable onPress={() => setAddVisible(true)} style={sc.addBtn}>
           <Ionicons name="add" size={24} color={S.orange} />
         </Pressable>
@@ -598,7 +598,7 @@ export default function DebtsScreen() {
               {tab === 'active' ? 'No active debts' : 'No settled debts yet'}
             </Text>
             <Text style={sc.emptySub}>
-              {tab === 'active' ? 'Tap + to log an utang.' : 'Tap a debt to record payments.'}
+              {tab === 'active' ? 'Tap + to log a debt.' : 'Tap a debt to record payments.'}
             </Text>
           </View>
         ) : (

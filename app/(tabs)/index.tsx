@@ -521,7 +521,7 @@ function UtangCard() {
       {/* Title row */}
       <View style={styles.utangTitleRow}>
         <Ionicons name="people-outline" size={14} color={S.textSub} />
-        <Text style={styles.utangTitle}>Utang</Text>
+        <Text style={styles.utangTitle}>Debts</Text>
         {hasDebts && (
           <View style={styles.utangBadge}>
             <Text style={styles.utangBadgeText}>{active.length}</Text>
